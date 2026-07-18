@@ -7,9 +7,9 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -25,6 +25,8 @@ jobs:
 
       - name: Build web
         run: npm run build:web
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:3001
 
       - name: Build worker
         run: npm run build:worker
