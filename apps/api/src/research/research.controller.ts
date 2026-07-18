@@ -1,6 +1,6 @@
-import { Controller, Delete, Get, Inject, NotFoundException, Param, Post, UseGuards } from "@nestjs/common";
+import { Controller, Delete, Get, Inject, NotFoundException, Param, Post, Query, UseGuards } from "@nestjs/common";
 import { Queue } from "bullmq";
-import { PrismaService } from "@topwhales-op/core";
+import { PrismaService, paginateByCursor } from "@topwhales-op/core";
 import { JwtAuthGuard } from "@/auth/guards/jwt-auth.guard";
 import { CurrentUser, AuthUser } from "@/auth/decorators/current-user.decorator";
 import { RESEARCH_QUEUE } from "@/queue/research-queue.module";
@@ -20,13 +20,17 @@ export class ResearchController {
   }
 
   @Get("runs")
-  async listRuns(@CurrentUser() user: AuthUser) {
-    return this.prisma.researchRun.findMany({
-      where: { workspaceId: user.workspaceId },
-      orderBy: { startedAt: "desc" },
-      take: 20,
-      include: { _count: { select: { signals: true } } },
-    });
+  async listRuns(@CurrentUser() user: AuthUser, @Query("cursor") cursor?: string) {
+    return paginateByCursor(
+      (args) =>
+        this.prisma.researchRun.findMany({
+          where: { workspaceId: user.workspaceId },
+          orderBy: [{ startedAt: "desc" }, { id: "desc" }],
+          include: { _count: { select: { signals: true } } },
+          ...args,
+        }),
+      { cursor },
+    );
   }
 
   @Get("runs/:id")

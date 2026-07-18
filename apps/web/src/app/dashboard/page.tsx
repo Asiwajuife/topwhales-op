@@ -16,8 +16,8 @@ export default function ExecutiveDashboard() {
 
   async function load() {
     const [opps, runList] = await Promise.all([api.opportunities.list(), api.research.listRuns()]);
-    setOpportunities(opps);
-    setRuns(runList);
+    setOpportunities(opps.items);
+    setRuns(runList.items);
   }
 
   useEffect(() => {
