@@ -7,4 +7,5 @@ export * from "./agents/scoring.agent";
 export * from "./agents/service-generator.agent";
 export * from "./agents/roadmap-generator.agent";
 export * from "./agents/sources/types";
+export * from "./agents/sources/pipeline-source-config";
 export * from "./research/research-orchestrator.service";

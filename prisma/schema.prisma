@@ -266,6 +266,15 @@ model WorkflowConfig {
   generateServicePackages Boolean   @default(true)
   minScoreThreshold       Int       @default(0)
   allowedComplexity       String[]  @default(["low", "medium", "high"])
+
+  // Keep in sync with DEFAULT_SEARCH_QUERIES in packages/core/src/agents/sources/pipeline-source-config.ts
+  searchQueries           String[]  @default(["hiring manual process", "looking for automation", "spreadsheet workflow problem", "AI agency opportunity", "company raises funding AI adoption"])
+  trackedRssFeeds         String[]  @default([])
+  hackerNewsEnabled       Boolean   @default(true)
+  redditEnabled           Boolean   @default(true)
+  githubEnabled           Boolean   @default(true)
+  rssEnabled              Boolean   @default(true)
+
   updatedAt               DateTime  @updatedAt
 
   @@map("workflow_configs")

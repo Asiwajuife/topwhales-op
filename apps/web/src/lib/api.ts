@@ -132,6 +132,12 @@ export interface WorkflowConfig {
   generateServicePackages: boolean;
   minScoreThreshold: number;
   allowedComplexity: string[];
+  searchQueries: string[];
+  trackedRssFeeds: string[];
+  hackerNewsEnabled: boolean;
+  redditEnabled: boolean;
+  githubEnabled: boolean;
+  rssEnabled: boolean;
 }
 
 export interface AnalyticsSummary {
