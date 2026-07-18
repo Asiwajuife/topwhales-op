@@ -18,8 +18,8 @@ export default function SavedPage() {
     setLoading(true);
     api.opportunities
       .list("INTERESTED")
-      .then((opps) => {
-        setOpportunities(opps);
+      .then((page) => {
+        setOpportunities(page.items);
         setSelected(new Set());
       })
       .catch((e) => setError(e.message))

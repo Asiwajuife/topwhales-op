@@ -92,6 +92,11 @@ export interface Opportunity {
   roadmap?: { id: string } | null;
 }
 
+export interface OpportunitiesPage {
+  items: Opportunity[];
+  nextCursor: string | null;
+}
+
 export interface RoadmapResource {
   id: string;
   title: string;
@@ -175,7 +180,13 @@ export const api = {
     deleteRun: (id: string) => request<{ message: string }>(`/research/runs/${id}`, { method: "DELETE" }),
   },
   opportunities: {
-    list: (status?: string) => request<Opportunity[]>(`/opportunities${status ? `?status=${status}` : ""}`),
+    list: (status?: string, cursor?: string) => {
+      const params = new URLSearchParams();
+      if (status) params.set("status", status);
+      if (cursor) params.set("cursor", cursor);
+      const qs = params.toString();
+      return request<OpportunitiesPage>(`/opportunities${qs ? `?${qs}` : ""}`);
+    },
     get: (id: string) => request<Opportunity>(`/opportunities/${id}`),
     updateStatus: (id: string, status: "INTERESTED" | "NOT_INTERESTED" | "NEW") =>
       request<Opportunity>(`/opportunities/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),

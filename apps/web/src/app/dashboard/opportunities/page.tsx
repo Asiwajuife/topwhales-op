@@ -11,8 +11,10 @@ const STATUS_FILTERS = ["NEW", "INTERESTED", "NOT_INTERESTED"] as const;
 
 export default function OpportunityFeedPage() {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
@@ -21,12 +23,28 @@ export default function OpportunityFeedPage() {
     setLoading(true);
     api.opportunities
       .list(statusFilter || undefined)
-      .then((opps) => {
-        setOpportunities(opps);
+      .then((page) => {
+        setOpportunities(page.items);
+        setNextCursor(page.nextCursor);
         setSelected(new Set());
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
+  }
+
+  async function loadMore() {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const page = await api.opportunities.list(statusFilter || undefined, nextCursor);
+      setOpportunities((prev) => [...prev, ...page.items]);
+      setNextCursor(page.nextCursor);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoadingMore(false);
+    }
   }
 
   useEffect(load, [statusFilter]);
@@ -84,7 +102,7 @@ export default function OpportunityFeedPage() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-semibold text-gray-900 tracking-tight">Live Opportunity Feed</h1>
-          <p className="text-xs text-gray-500 mt-1">Top 20 opportunities by score.</p>
+          <p className="text-xs text-gray-500 mt-1">Ranked by score.</p>
         </div>
         <div className="flex gap-2">
           <FilterButton active={statusFilter === ""} onClick={() => setStatusFilter("")}>
@@ -195,6 +213,18 @@ export default function OpportunityFeedPage() {
             </Card>
           ))}
       </div>
+
+      {!loading && nextCursor && (
+        <div className="flex justify-center mt-5">
+          <button
+            onClick={loadMore}
+            disabled={loadingMore}
+            className={`rounded-full px-4 py-2 text-xs font-medium border border-gray-200 text-gray-600 hover:bg-gray-100 disabled:opacity-50 transition-colors duration-150 cursor-pointer ${FOCUS_RING}`}
+          >
+            {loadingMore ? "Loading..." : "Load more"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
