@@ -1,0 +1,290 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ─── Auth ──────────────────────────────────────────────────────────────────
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workspace    Workspace? @relation("WorkspaceOwner")
+
+  @@map("users")
+}
+
+model Workspace {
+  id        String   @id @default(uuid())
+  name      String
+  ownerId   String   @unique
+  owner     User     @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  schedule       ResearchSchedule?
+  researchRuns   ResearchRun[]
+  opportunities  Opportunity[]
+  companies      Company[]
+  workflowConfig WorkflowConfig?
+
+  @@map("workspaces")
+}
+
+// ─── Scheduling ─────────────────────────────────────────────────────────────
+enum ScheduleCadence {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+model ResearchSchedule {
+  id          String          @id @default(uuid())
+  workspaceId String          @unique
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id])
+  cadence     ScheduleCadence @default(WEEKLY)
+  enabled     Boolean         @default(true)
+  lastRunAt   DateTime?
+  updatedAt   DateTime        @updatedAt
+
+  @@map("research_schedules")
+}
+
+// ─── Research run ───────────────────────────────────────────────────────────
+enum RunTrigger {
+  SCHEDULED
+  MANUAL
+  COMPANY_ANALYSIS
+}
+
+enum RunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model ResearchRun {
+  id          String      @id @default(uuid())
+  workspaceId String
+  workspace   Workspace   @relation(fields: [workspaceId], references: [id])
+  trigger     RunTrigger
+  status      RunStatus   @default(PENDING)
+  targetCompany String?
+  startedAt   DateTime    @default(now())
+  finishedAt  DateTime?
+  error       String?
+
+  signals     Signal[]
+  agentLogs   AgentLog[]
+
+  @@map("research_runs")
+}
+
+model AgentLog {
+  id            String      @id @default(uuid())
+  researchRunId String
+  researchRun   ResearchRun @relation(fields: [researchRunId], references: [id], onDelete: Cascade)
+  agentName     String
+  status        RunStatus   @default(RUNNING)
+  summary       String?
+  error         String?
+  startedAt     DateTime    @default(now())
+  finishedAt    DateTime?
+
+  @@map("agent_logs")
+}
+
+// ─── Signals (raw discovered data) ──────────────────────────────────────────
+model Signal {
+  id            String      @id @default(uuid())
+  researchRunId String
+  researchRun   ResearchRun @relation(fields: [researchRunId], references: [id], onDelete: Cascade)
+  source        String
+  url           String
+  title         String
+  content       String
+  companyName   String?
+  capturedAt    DateTime    @default(now())
+
+  opportunity   Opportunity?
+
+  @@index([researchRunId])
+  @@map("signals")
+}
+
+// ─── Opportunities ───────────────────────────────────────────────────────────
+enum OpportunityStatus {
+  NEW
+  INTERESTED
+  NOT_INTERESTED
+}
+
+model Opportunity {
+  id                  String            @id @default(uuid())
+  workspaceId         String
+  workspace           Workspace         @relation(fields: [workspaceId], references: [id])
+  signalId            String?           @unique
+  signal              Signal?           @relation(fields: [signalId], references: [id], onDelete: SetNull)
+  companyId           String?
+  company             Company?          @relation(fields: [companyId], references: [id])
+
+  problemSummary      String
+  businessImpact      String
+  rootCause           String
+  currentProcess      String
+  recommendedSolution String
+  recommendedLLM      String
+  recommendedTools    String[]
+  complexity          String
+  estDevTime          String
+  status              OpportunityStatus @default(NEW)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  score               OpportunityScore?
+  servicePackage      ServicePackage?
+  roadmap             LearningRoadmap?
+
+  @@index([workspaceId])
+  @@map("opportunities")
+}
+
+model OpportunityScore {
+  id                   String      @id @default(uuid())
+  opportunityId        String      @unique
+  opportunity          Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  demand               Int
+  competition          Int
+  profitability        Int
+  easeOfImplementation Int
+  aiReadiness          Int
+  recurringRevenue     Int
+  scalability          Int
+  marketGrowth         Int
+  urgency              Int
+  salesDifficulty      Int
+  totalScore           Int
+
+  @@map("opportunity_scores")
+}
+
+model ServicePackage {
+  id             String      @id @default(uuid())
+  opportunityId  String      @unique
+  opportunity    Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  name           String
+  description    String
+  targetIndustry String
+  pricing        String
+  pitch          String
+  coldEmail      String
+  deliverables   String[]
+
+  @@map("service_packages")
+}
+
+// ─── Learning roadmap ────────────────────────────────────────────────────────
+enum ResourceType {
+  ARTICLE
+  DOCUMENTATION
+  COURSE
+  TUTORIAL
+  YOUTUBE
+}
+
+model LearningRoadmap {
+  id                         String      @id @default(uuid())
+  opportunityId              String      @unique
+  opportunity                Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  overallSummary             String
+  estimatedTimeToProficiency String
+  monetizationGuidance       String
+  careerPaths                String[]
+  businessIdeas              String[]
+  createdAt                  DateTime    @default(now())
+  updatedAt                  DateTime    @updatedAt
+
+  milestones                 RoadmapMilestone[]
+  resources                  RoadmapResource[]
+
+  @@map("learning_roadmaps")
+}
+
+model RoadmapMilestone {
+  id            String          @id @default(uuid())
+  roadmapId     String
+  roadmap       LearningRoadmap @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+
+  order         Int
+  title         String
+  description   String
+  estimatedTime String
+  exercises     String[]
+  completed     Boolean         @default(false)
+
+  resources     RoadmapResource[]
+
+  @@index([roadmapId])
+  @@map("roadmap_milestones")
+}
+
+model RoadmapResource {
+  id          String            @id @default(uuid())
+  roadmapId   String
+  roadmap     LearningRoadmap   @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  milestoneId String?
+  milestone   RoadmapMilestone? @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+
+  title       String
+  type        ResourceType
+  searchQuery String
+  url         String
+  saved       Boolean           @default(false)
+
+  @@index([roadmapId])
+  @@map("roadmap_resources")
+}
+
+// ─── Workflow rules ──────────────────────────────────────────────────────────
+model WorkflowConfig {
+  id                      String    @id @default(uuid())
+  workspaceId             String    @unique
+  workspace               Workspace @relation(fields: [workspaceId], references: [id])
+
+  generateServicePackages Boolean   @default(true)
+  minScoreThreshold       Int       @default(0)
+  allowedComplexity       String[]  @default(["low", "medium", "high"])
+  updatedAt               DateTime  @updatedAt
+
+  @@map("workflow_configs")
+}
+
+// ─── Companies (one-click analysis) ─────────────────────────────────────────
+model Company {
+  id              String        @id @default(uuid())
+  workspaceId     String
+  workspace       Workspace     @relation(fields: [workspaceId], references: [id])
+  name            String
+  domain          String?
+  profile         Json?
+  aiMaturityScore Int?
+  lastAnalyzedAt  DateTime?
+  createdAt       DateTime      @default(now())
+
+  opportunities   Opportunity[]
+
+  @@index([workspaceId])
+  @@map("companies")
+}
