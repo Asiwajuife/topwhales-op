@@ -92,8 +92,8 @@ export interface Opportunity {
   roadmap?: { id: string } | null;
 }
 
-export interface OpportunitiesPage {
-  items: Opportunity[];
+export interface CursorPage<T> {
+  items: T[];
   nextCursor: string | null;
 }
 
@@ -175,7 +175,8 @@ export const api = {
   },
   research: {
     run: () => request<{ message: string }>("/research/run", { method: "POST" }),
-    listRuns: () => request<ResearchRun[]>("/research/runs"),
+    listRuns: (cursor?: string) =>
+      request<CursorPage<ResearchRun>>(`/research/runs${cursor ? `?cursor=${cursor}` : ""}`),
     getRun: (id: string) => request<ResearchRun>(`/research/runs/${id}`),
     deleteRun: (id: string) => request<{ message: string }>(`/research/runs/${id}`, { method: "DELETE" }),
   },
@@ -185,7 +186,7 @@ export const api = {
       if (status) params.set("status", status);
       if (cursor) params.set("cursor", cursor);
       const qs = params.toString();
-      return request<OpportunitiesPage>(`/opportunities${qs ? `?${qs}` : ""}`);
+      return request<CursorPage<Opportunity>>(`/opportunities${qs ? `?${qs}` : ""}`);
     },
     get: (id: string) => request<Opportunity>(`/opportunities/${id}`),
     updateStatus: (id: string, status: "INTERESTED" | "NOT_INTERESTED" | "NEW") =>
