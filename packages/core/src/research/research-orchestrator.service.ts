@@ -32,8 +32,8 @@ export class ResearchOrchestratorService {
 
       const rawSignals = await this.logStage(run.id, "SignalCollector", () =>
         targetCompany
-          ? this.signalCollector.collectCompanySignals(targetCompany)
-          : this.signalCollector.collectMarketSignals(),
+          ? this.signalCollector.collectCompanySignals(targetCompany, config)
+          : this.signalCollector.collectMarketSignals(config),
       );
 
       let company: { id: string } | null = null;
