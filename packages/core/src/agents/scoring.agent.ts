@@ -46,6 +46,7 @@ export class ScoringAgent {
       system: SYSTEM_PROMPT,
       prompt: JSON.stringify(analysis),
       maxTokens: 512,
+      label: "ScoringAgent.score",
     });
 
     const totalScore = Object.values(dims).reduce((sum, v) => sum + v, 0);

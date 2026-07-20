@@ -35,6 +35,7 @@ export class ServiceGeneratorAgent {
       system: SYSTEM_PROMPT,
       prompt: JSON.stringify(analysis),
       maxTokens: 1024,
+      label: "ServiceGeneratorAgent.generate",
     });
   }
 }

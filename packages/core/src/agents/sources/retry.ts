@@ -4,7 +4,14 @@ export interface RetryConfig {
   maxDelayMs: number;
 }
 
-function envPositiveInt(name: string, fallback: number): number {
+export interface RetryHooks {
+  /** Decides whether a given error should be retried. Defaults to retrying on any error. */
+  isRetryable?: (err: unknown) => boolean;
+  /** Called right before the backoff sleep, once per retry (not called for the final, unretried failure). */
+  onRetry?: (err: unknown, attempt: number, delayMs: number) => void;
+}
+
+export function envPositiveInt(name: string, fallback: number): number {
   const raw = process.env[name];
   const parsed = raw ? Number(raw) : NaN;
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
@@ -24,21 +31,27 @@ function sleep(ms: number): Promise<void> {
 
 /**
  * Retries an async operation with exponential backoff (baseDelayMs * 2^attempt,
- * capped at maxDelayMs). Rethrows the last error once attempts are exhausted.
+ * capped at maxDelayMs). Rethrows immediately on a non-retryable error (per
+ * `isRetryable`, default: everything is retryable) or once attempts are exhausted.
  */
-export async function withRetry<T>(fn: () => Promise<T>, config: RetryConfig = getRetryConfig()): Promise<T> {
-  let lastError: unknown;
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  config: RetryConfig = getRetryConfig(),
+  hooks: RetryHooks = {},
+): Promise<T> {
+  const isRetryable = hooks.isRetryable ?? (() => true);
   for (let attempt = 1; attempt <= config.maxAttempts; attempt++) {
     try {
       return await fn();
     } catch (err) {
-      lastError = err;
-      if (attempt === config.maxAttempts) break;
+      if (attempt === config.maxAttempts || !isRetryable(err)) throw err;
       const delay = Math.min(config.baseDelayMs * 2 ** (attempt - 1), config.maxDelayMs);
+      hooks.onRetry?.(err, attempt, delay);
       await sleep(delay);
     }
   }
-  throw lastError;
+  // Unreachable: the loop always returns or throws.
+  throw new Error("withRetry: exhausted attempts without a result");
 }
 
 /** fetch() wrapped with retry + exponential backoff; a non-2xx response is treated as a retryable failure. */

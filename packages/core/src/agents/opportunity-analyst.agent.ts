@@ -43,6 +43,7 @@ export class OpportunityAnalystAgent {
       system: SYSTEM_PROMPT,
       prompt: `Source: ${signal.source}\nURL: ${signal.url}\nTitle: ${signal.title}\nContent: ${signal.content.slice(0, 4000)}`,
       maxTokens: 1024,
+      label: "OpportunityAnalystAgent.analyze",
     });
   }
 }
