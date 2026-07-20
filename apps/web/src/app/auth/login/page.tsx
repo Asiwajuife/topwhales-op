@@ -62,6 +62,11 @@ export default function LoginPage() {
             Create one
           </Link>
         </p>
+        <p className="text-sm text-gray-600">
+          <Link href="/auth/forgot-password" className="text-brand-600 hover:text-brand-800">
+            Forgot password?
+          </Link>
+        </p>
       </form>
     </div>
   );

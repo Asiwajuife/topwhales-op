@@ -1,9 +1,14 @@
 import { Controller, Delete, Get, Inject, NotFoundException, Param, Post, UseGuards } from "@nestjs/common";
+import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { Queue } from "bullmq";
 import { PrismaService } from "@topwhales-op/core";
 import { JwtAuthGuard } from "@/auth/guards/jwt-auth.guard";
 import { CurrentUser, AuthUser } from "@/auth/decorators/current-user.decorator";
 import { RESEARCH_QUEUE } from "@/queue/research-queue.module";
+
+// Per-IP limit — this kicks off a whole signal-collection + LLM pipeline, so it's throttled
+// much tighter than a normal read endpoint.
+const RUN_NOW_THROTTLE = { default: { limit: 3, ttl: 5 * 60_000 } }; // 3 / 5 min
 
 @UseGuards(JwtAuthGuard)
 @Controller("research")
@@ -13,6 +18,8 @@ export class ResearchController {
     @Inject(RESEARCH_QUEUE) private readonly queue: Queue,
   ) {}
 
+  @UseGuards(ThrottlerGuard)
+  @Throttle(RUN_NOW_THROTTLE)
   @Post("run")
   async runNow(@CurrentUser() user: AuthUser) {
     await this.queue.add("run-research", { workspaceId: user.workspaceId, trigger: "MANUAL" });
