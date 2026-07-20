@@ -167,6 +167,10 @@ export const api = {
       request<{ accessToken: string }>("/auth/register", { method: "POST", body: JSON.stringify(data) }),
     login: (data: { email: string; password: string }) =>
       request<{ accessToken: string }>("/auth/login", { method: "POST", body: JSON.stringify(data) }),
+    requestPasswordReset: (email: string) =>
+      request<{ message: string }>("/auth/request-password-reset", { method: "POST", body: JSON.stringify({ email }) }),
+    resetPassword: (token: string, newPassword: string) =>
+      request<{ message: string }>("/auth/reset-password", { method: "POST", body: JSON.stringify({ token, newPassword }) }),
   },
   research: {
     run: () => request<{ message: string }>("/research/run", { method: "POST" }),

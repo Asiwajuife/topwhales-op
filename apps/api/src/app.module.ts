@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { CoreModule } from "@topwhales-op/core";
+import { RateLimitModule } from "@/common/rate-limit.module";
 import { ResearchQueueModule } from "@/queue/research-queue.module";
 import { AuthModule } from "@/auth/auth.module";
 import { ResearchModule } from "@/research/research.module";
@@ -13,6 +14,7 @@ import { ReportsModule } from "@/reports/reports.module";
 @Module({
   imports: [
     CoreModule,
+    RateLimitModule,
     ResearchQueueModule,
     AuthModule,
     ResearchModule,

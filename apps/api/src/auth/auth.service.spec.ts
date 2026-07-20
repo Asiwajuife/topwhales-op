@@ -1,26 +1,28 @@
 import { ConflictException, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcryptjs";
-import { PrismaService } from "@topwhales-op/core";
+import { PrismaService, MailClient } from "@topwhales-op/core";
 import { AuthService } from "./auth.service";
 
 describe("AuthService", () => {
   let prisma: {
-    user: { findUnique: jest.Mock; create: jest.Mock };
+    user: { findUnique: jest.Mock; create: jest.Mock; update: jest.Mock };
     workspace: { create: jest.Mock };
     researchSchedule: { create: jest.Mock };
   };
   let jwt: JwtService;
+  let mail: jest.Mocked<Pick<MailClient, "send">>;
   let authService: AuthService;
 
   beforeEach(() => {
     prisma = {
-      user: { findUnique: jest.fn(), create: jest.fn() },
+      user: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
       workspace: { create: jest.fn() },
       researchSchedule: { create: jest.fn() },
     };
     jwt = new JwtService({ secret: "test-secret" });
-    authService = new AuthService(prisma as unknown as PrismaService, jwt);
+    mail = { send: jest.fn().mockResolvedValue(undefined) };
+    authService = new AuthService(prisma as unknown as PrismaService, jwt, mail as unknown as MailClient);
   });
 
   describe("register", () => {
@@ -98,6 +100,92 @@ describe("AuthService", () => {
       });
 
       await expect(authService.login("valid@example.com", "wrong-password")).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
+  describe("requestPasswordReset", () => {
+    it("emails a reset link containing a token scoped to the user's current reset version", async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: "user-1", email: "valid@example.com", passwordResetTokenVersion: 0 });
+
+      await authService.requestPasswordReset("valid@example.com");
+
+      expect(mail.send).toHaveBeenCalledTimes(1);
+      const emailArgs = mail.send.mock.calls[0][0];
+      expect(emailArgs.to).toBe("valid@example.com");
+      const tokenMatch = emailArgs.html.match(/token=([^"&\s]+)/);
+      expect(tokenMatch).not.toBeNull();
+      const payload = jwt.decode(tokenMatch![1]) as Record<string, unknown>;
+      expect(payload.sub).toBe("user-1");
+      expect(payload.purpose).toBe("password-reset");
+      expect(payload.v).toBe(0);
+    });
+
+    it("does not send an email or throw when the email isn't registered (no user enumeration)", async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(authService.requestPasswordReset("nobody@example.com")).resolves.toBeUndefined();
+      expect(mail.send).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("resetPassword", () => {
+    function signResetToken(sub: string, v: number, opts?: { expiresIn?: string; purpose?: string }) {
+      return jwt.sign(
+        { sub, purpose: opts?.purpose ?? "password-reset", v },
+        { expiresIn: opts?.expiresIn ?? "1h" },
+      );
+    }
+
+    it("hashes and saves the new password, and bumps passwordResetTokenVersion", async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: "user-1", passwordResetTokenVersion: 0 });
+      prisma.user.update.mockResolvedValue({});
+      const token = signResetToken("user-1", 0);
+
+      await authService.resetPassword(token, "new-supersecret1");
+
+      expect(prisma.user.update).toHaveBeenCalledTimes(1);
+      const updateArgs = prisma.user.update.mock.calls[0][0];
+      expect(updateArgs.where).toEqual({ id: "user-1" });
+      expect(updateArgs.data.passwordResetTokenVersion).toEqual({ increment: 1 });
+      expect(updateArgs.data.passwordHash).not.toBe("new-supersecret1");
+      expect(await bcrypt.compare("new-supersecret1", updateArgs.data.passwordHash)).toBe(true);
+    });
+
+    it("rejects a token whose version doesn't match the user's current version (already used or superseded)", async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: "user-1", passwordResetTokenVersion: 1 });
+      const token = signResetToken("user-1", 0); // stale — user is already on version 1
+
+      await expect(authService.resetPassword(token, "new-supersecret1")).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("rejects an expired token", async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: "user-1", passwordResetTokenVersion: 0 });
+      const token = signResetToken("user-1", 0, { expiresIn: "-1s" });
+
+      await expect(authService.resetPassword(token, "new-supersecret1")).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("rejects a token that isn't a password-reset token, even if validly signed", async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: "user-1", passwordResetTokenVersion: 0 });
+      const normalAccessToken = jwt.sign({ sub: "user-1", workspaceId: "workspace-1", email: "valid@example.com" });
+
+      await expect(authService.resetPassword(normalAccessToken, "new-supersecret1")).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("rejects a token for a user that no longer exists", async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      const token = signResetToken("deleted-user", 0);
+
+      await expect(authService.resetPassword(token, "new-supersecret1")).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("rejects a garbage/malformed token", async () => {
+      await expect(authService.resetPassword("not-a-real-token", "new-supersecret1")).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
     });
   });
 });

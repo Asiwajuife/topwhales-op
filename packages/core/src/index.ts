@@ -1,6 +1,7 @@
 export * from "./core.module";
 export * from "./prisma/prisma.service";
 export * from "./agents/clients/llm.client";
+export * from "./mail/mail.client";
 export * from "./agents/signal-collector.agent";
 export * from "./agents/opportunity-analyst.agent";
 export * from "./agents/scoring.agent";

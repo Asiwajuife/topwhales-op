@@ -1,6 +1,7 @@
 import { Global, Module } from "@nestjs/common";
 import { PrismaService } from "./prisma/prisma.service";
 import { LlmClient } from "./agents/clients/llm.client";
+import { MailClient } from "./mail/mail.client";
 import { SignalCollectorAgent } from "./agents/signal-collector.agent";
 import { OpportunityAnalystAgent } from "./agents/opportunity-analyst.agent";
 import { ScoringAgent } from "./agents/scoring.agent";
@@ -14,6 +15,7 @@ import { ResearchOrchestratorService } from "./research/research-orchestrator.se
   providers: [
     PrismaService,
     LlmClient,
+    MailClient,
     SignalCollectorAgent,
     OpportunityAnalystAgent,
     ScoringAgent,
@@ -24,6 +26,7 @@ import { ResearchOrchestratorService } from "./research/research-orchestrator.se
   exports: [
     PrismaService,
     LlmClient,
+    MailClient,
     SignalCollectorAgent,
     OpportunityAnalystAgent,
     ScoringAgent,

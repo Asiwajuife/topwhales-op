@@ -10,12 +10,15 @@ datasource db {
 
 // ─── Auth ──────────────────────────────────────────────────────────────────
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique
-  name         String
-  passwordHash String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                        String   @id @default(uuid())
+  email                     String   @unique
+  name                      String
+  passwordHash              String
+  // Bumped on every successful password reset so any other outstanding reset
+  // tokens (signed with the previous version) are implicitly invalidated.
+  passwordResetTokenVersion Int      @default(0)
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
 
   workspace    Workspace? @relation("WorkspaceOwner")
 
