@@ -19,7 +19,9 @@ export class RoadmapController {
 
   @Get("opportunities/:id/roadmap")
   async get(@Param("id") id: string, @CurrentUser() user: AuthUser) {
-    const opportunity = await this.prisma.opportunity.findFirst({ where: { id, workspaceId: user.workspaceId } });
+    const opportunity = await this.prisma.opportunity.findFirst({
+      where: { id, workspaceId: user.workspaceId, deletedAt: null },
+    });
     if (!opportunity) throw new NotFoundException();
     return this.prisma.learningRoadmap.findUnique({
       where: { opportunityId: id },
@@ -29,7 +31,9 @@ export class RoadmapController {
 
   @Post("opportunities/:id/roadmap")
   async generate(@Param("id") id: string, @CurrentUser() user: AuthUser) {
-    const opportunity = await this.prisma.opportunity.findFirst({ where: { id, workspaceId: user.workspaceId } });
+    const opportunity = await this.prisma.opportunity.findFirst({
+      where: { id, workspaceId: user.workspaceId, deletedAt: null },
+    });
     if (!opportunity) throw new NotFoundException();
     if (opportunity.status !== "INTERESTED") {
       throw new BadRequestException("Mark this opportunity Interested before generating a roadmap");
@@ -118,7 +122,9 @@ export class RoadmapController {
 
   @Get("opportunities/:id/roadmap/next-steps")
   async nextSteps(@Param("id") id: string, @CurrentUser() user: AuthUser) {
-    const opportunity = await this.prisma.opportunity.findFirst({ where: { id, workspaceId: user.workspaceId } });
+    const opportunity = await this.prisma.opportunity.findFirst({
+      where: { id, workspaceId: user.workspaceId, deletedAt: null },
+    });
     if (!opportunity) throw new NotFoundException();
 
     const nextMilestone = await this.prisma.roadmapMilestone.findFirst({
@@ -128,7 +134,13 @@ export class RoadmapController {
     });
 
     const candidates = await this.prisma.opportunity.findMany({
-      where: { workspaceId: user.workspaceId, status: "INTERESTED", roadmap: null, id: { not: id } },
+      where: {
+        workspaceId: user.workspaceId,
+        status: "INTERESTED",
+        roadmap: null,
+        deletedAt: null,
+        id: { not: id },
+      },
       include: { score: true },
     });
     const relatedOpportunities = candidates

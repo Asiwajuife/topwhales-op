@@ -172,20 +172,28 @@ export const api = {
     run: () => request<{ message: string }>("/research/run", { method: "POST" }),
     listRuns: () => request<ResearchRun[]>("/research/runs"),
     getRun: (id: string) => request<ResearchRun>(`/research/runs/${id}`),
-    deleteRun: (id: string) => request<{ message: string }>(`/research/runs/${id}`, { method: "DELETE" }),
+    deleteRun: (id: string) => request<{ message: string; id: string }>(`/research/runs/${id}`, { method: "DELETE" }),
+    restoreRun: (id: string) =>
+      request<{ message: string }>(`/research/runs/${id}/restore`, { method: "POST" }),
   },
   opportunities: {
     list: (status?: string) => request<Opportunity[]>(`/opportunities${status ? `?status=${status}` : ""}`),
     get: (id: string) => request<Opportunity>(`/opportunities/${id}`),
     updateStatus: (id: string, status: "INTERESTED" | "NOT_INTERESTED" | "NEW") =>
       request<Opportunity>(`/opportunities/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
-    delete: (id: string) => request<{ message: string }>(`/opportunities/${id}`, { method: "DELETE" }),
+    delete: (id: string) => request<{ message: string; id: string }>(`/opportunities/${id}`, { method: "DELETE" }),
     bulkDelete: (ids: string[]) =>
-      request<{ message: string; count: number }>("/opportunities/bulk-delete", {
+      request<{ message: string; count: number; ids: string[] }>("/opportunities/bulk-delete", {
         method: "POST",
         body: JSON.stringify({ ids }),
       }),
-    deleteAll: () => request<{ message: string; count: number }>("/opportunities/all", { method: "DELETE" }),
+    deleteAll: () =>
+      request<{ message: string; count: number; ids: string[] }>("/opportunities/all", { method: "DELETE" }),
+    restore: (ids: string[]) =>
+      request<{ message: string; count: number }>("/opportunities/restore", {
+        method: "POST",
+        body: JSON.stringify({ ids }),
+      }),
   },
   companies: {
     analyze: (name: string) => request<{ message: string }>("/companies/analyze", { method: "POST", body: JSON.stringify({ name }) }),
