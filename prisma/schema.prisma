@@ -104,16 +104,31 @@ model AgentLog {
 }
 
 // ─── Signals (raw discovered data) ──────────────────────────────────────────
+enum SignalOutcome {
+  PENDING
+  OPPORTUNITY_CREATED
+  NOT_AN_OPPORTUNITY
+  FILTERED_BY_RULES
+  ANALYSIS_FAILED
+  SCORING_FAILED
+  PACKAGING_FAILED
+  SAVE_FAILED
+}
+
 model Signal {
-  id            String      @id @default(uuid())
+  id            String        @id @default(uuid())
   researchRunId String
-  researchRun   ResearchRun @relation(fields: [researchRunId], references: [id], onDelete: Cascade)
+  researchRun   ResearchRun   @relation(fields: [researchRunId], references: [id], onDelete: Cascade)
   source        String
   url           String
   title         String
   content       String
   companyName   String?
-  capturedAt    DateTime    @default(now())
+  capturedAt    DateTime      @default(now())
+
+  outcome       SignalOutcome @default(PENDING)
+  outcomeReason String?
+  retryCount    Int           @default(0)
 
   opportunity   Opportunity?
 

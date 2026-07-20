@@ -9,6 +9,8 @@ export interface LlmJsonOptions {
   maxTokens?: number;
   /** Identifies the calling agent/purpose in retry and failure logs, e.g. "ScoringAgent.score". */
   label?: string;
+  /** Called once per retry attempt, letting the caller track retry counts (e.g. per signal) without parsing logs. */
+  onRetry?: () => void;
 }
 
 @Injectable()
@@ -38,6 +40,7 @@ export class LlmClient {
         isRetryable: isRetryableAnthropicError,
         onRetry: (err, attempt, delayMs) => {
           this.logger.warn(`[${label}] Claude call failed on attempt ${attempt} (${describeAnthropicError(err)}) — retrying in ${delayMs}ms`);
+          opts.onRetry?.();
         },
       },
     ).catch((err) => {

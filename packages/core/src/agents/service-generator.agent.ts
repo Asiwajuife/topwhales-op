@@ -30,12 +30,13 @@ The pricing should include both a one-time build fee range and a monthly retaine
 export class ServiceGeneratorAgent {
   constructor(private readonly llm: LlmClient) {}
 
-  async generate(analysis: OpportunityAnalysis): Promise<ServicePackageResult> {
+  async generate(analysis: OpportunityAnalysis, onRetry?: () => void): Promise<ServicePackageResult> {
     return this.llm.generateJson<ServicePackageResult>({
       system: SYSTEM_PROMPT,
       prompt: JSON.stringify(analysis),
       maxTokens: 1024,
       label: "ServiceGeneratorAgent.generate",
+      onRetry,
     });
   }
 }

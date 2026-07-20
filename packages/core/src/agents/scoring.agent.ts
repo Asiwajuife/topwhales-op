@@ -41,12 +41,13 @@ Respond with ONLY a JSON object:
 export class ScoringAgent {
   constructor(private readonly llm: LlmClient) {}
 
-  async score(analysis: OpportunityAnalysis): Promise<OpportunityScoreResult> {
+  async score(analysis: OpportunityAnalysis, onRetry?: () => void): Promise<OpportunityScoreResult> {
     const dims = await this.llm.generateJson<Omit<OpportunityScoreResult, "totalScore">>({
       system: SYSTEM_PROMPT,
       prompt: JSON.stringify(analysis),
       maxTokens: 512,
       label: "ScoringAgent.score",
+      onRetry,
     });
 
     const totalScore = Object.values(dims).reduce((sum, v) => sum + v, 0);
