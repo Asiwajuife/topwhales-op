@@ -1,5 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
 import { RawSignal } from "./types";
+import { fetchWithRetry } from "./retry";
 
 const parser = new XMLParser({ ignoreAttributes: false });
 
@@ -14,8 +15,7 @@ function stripHtml(input: string): string {
 }
 
 async function fetchRssItems(rssUrl: string): Promise<RssItem[]> {
-  const res = await fetch(rssUrl, { headers: { "User-Agent": "topwhales-op/1.0" } });
-  if (!res.ok) return [];
+  const res = await fetchWithRetry(rssUrl, { headers: { "User-Agent": "topwhales-op/1.0" } });
   const xml = await res.text();
   const parsed = parser.parse(xml);
   const items = parsed?.rss?.channel?.item;

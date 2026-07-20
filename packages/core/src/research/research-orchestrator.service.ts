@@ -3,8 +3,25 @@ import { PrismaService } from "../prisma/prisma.service";
 import { SignalCollectorAgent } from "../agents/signal-collector.agent";
 import { OpportunityAnalystAgent } from "../agents/opportunity-analyst.agent";
 import { ScoringAgent } from "../agents/scoring.agent";
-import { ServiceGeneratorAgent } from "../agents/service-generator.agent";
-import { RunTrigger } from "@prisma/client";
+import { ServiceGeneratorAgent, ServicePackageResult } from "../agents/service-generator.agent";
+import { RunTrigger, SignalOutcome } from "@prisma/client";
+
+type StageFailureOutcome = "ANALYSIS_FAILED" | "SCORING_FAILED" | "PACKAGING_FAILED";
+
+/** Tags which pipeline stage an error came from, so the single catch block in the per-signal loop can record the right outcome. */
+class SignalStageError extends Error {
+  constructor(
+    public readonly outcome: StageFailureOutcome,
+    cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause));
+  }
+}
+
+interface StageCounters {
+  attempted: number;
+  failed: number;
+}
 
 @Injectable()
 export class ResearchOrchestratorService {
@@ -44,23 +61,49 @@ export class ResearchOrchestratorService {
           : await this.prisma.company.create({ data: { workspaceId, name: targetCompany, lastAnalyzedAt: new Date() } });
       }
 
+      const stageStartedAt = new Date();
+      const analysisStage: StageCounters = { attempted: 0, failed: 0 };
+      const scoringStage: StageCounters = { attempted: 0, failed: 0 };
+      const packagingStage: StageCounters = { attempted: 0, failed: 0 };
+
       let createdCount = 0;
       for (const raw of rawSignals) {
         const signal = await this.prisma.signal.create({
           data: { researchRunId: run.id, ...raw },
         });
 
-        try {
-          const analysis = await this.analyst.analyze(raw);
-          if (!analysis.isOpportunity) continue;
+        let retryCount = 0;
+        const onRetry = () => {
+          retryCount++;
+        };
 
-          const score = await this.scorer.score(analysis);
-          if (score.totalScore < minScoreThreshold || !allowedComplexity.includes(analysis.complexity)) {
-            this.logger.log(`Filtered out signal ${signal.id} by workflow rules (score ${score.totalScore}, complexity ${analysis.complexity})`);
+        try {
+          analysisStage.attempted++;
+          const analysis = await this.stage("ANALYSIS_FAILED", () => this.analyst.analyze(raw, onRetry));
+
+          if (!analysis.isOpportunity) {
+            await this.recordOutcome(signal.id, "NOT_AN_OPPORTUNITY", null, retryCount);
             continue;
           }
 
-          const servicePackage = generateServicePackages ? await this.serviceGenerator.generate(analysis) : null;
+          scoringStage.attempted++;
+          const score = await this.stage("SCORING_FAILED", () => this.scorer.score(analysis, onRetry));
+
+          if (score.totalScore < minScoreThreshold || !allowedComplexity.includes(analysis.complexity)) {
+            const reason =
+              score.totalScore < minScoreThreshold
+                ? `score ${score.totalScore} below threshold ${minScoreThreshold}`
+                : `complexity "${analysis.complexity}" not in allowed list [${allowedComplexity.join(", ")}]`;
+            this.logger.log(`Filtered out signal ${signal.id} by workflow rules (score ${score.totalScore}, complexity ${analysis.complexity})`);
+            await this.recordOutcome(signal.id, "FILTERED_BY_RULES", reason, retryCount);
+            continue;
+          }
+
+          let servicePackage: ServicePackageResult | null = null;
+          if (generateServicePackages) {
+            packagingStage.attempted++;
+            servicePackage = await this.stage("PACKAGING_FAILED", () => this.serviceGenerator.generate(analysis, onRetry));
+          }
 
           await this.prisma.opportunity.create({
             data: {
@@ -80,11 +123,30 @@ export class ResearchOrchestratorService {
               ...(servicePackage ? { servicePackage: { create: servicePackage } } : {}),
             },
           });
+          await this.recordOutcome(signal.id, "OPPORTUNITY_CREATED", null, retryCount);
           createdCount++;
         } catch (err) {
-          this.logger.warn(`Skipping signal ${signal.id}: ${(err as Error).message}`);
+          if (err instanceof SignalStageError) {
+            if (err.outcome === "ANALYSIS_FAILED") analysisStage.failed++;
+            else if (err.outcome === "SCORING_FAILED") scoringStage.failed++;
+            else packagingStage.failed++;
+            this.logger.warn(`Skipping signal ${signal.id} (${err.outcome} after ${retryCount} retries): ${err.message}`);
+            await this.recordOutcome(signal.id, err.outcome, err.message, retryCount);
+          } else {
+            // Not a stage failure (analyze/score/generate already succeeded) - most likely the
+            // opportunity.create() write itself failed after all three LLM stages completed.
+            this.logger.warn(`Skipping signal ${signal.id} (SAVE_FAILED): ${(err as Error).message}`);
+            await this.recordOutcome(signal.id, "SAVE_FAILED", (err as Error).message, retryCount).catch(() => {});
+          }
         }
       }
+
+      const stageFinishedAt = new Date();
+      await Promise.all([
+        this.recordStageLog(run.id, "OpportunityAnalyst", analysisStage, stageStartedAt, stageFinishedAt),
+        this.recordStageLog(run.id, "Scoring", scoringStage, stageStartedAt, stageFinishedAt),
+        this.recordStageLog(run.id, "ServiceGenerator", packagingStage, stageStartedAt, stageFinishedAt),
+      ]);
 
       await this.prisma.researchRun.update({
         where: { id: run.id },
@@ -100,6 +162,36 @@ export class ResearchOrchestratorService {
     }
 
     return run.id;
+  }
+
+  /** Wraps a pipeline stage call so a failure can be attributed to the right stage in the per-signal loop's single catch block. */
+  private async stage<T>(outcome: StageFailureOutcome, fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (err) {
+      throw new SignalStageError(outcome, err);
+    }
+  }
+
+  private recordOutcome(signalId: string, outcome: SignalOutcome, reason: string | null, retryCount: number) {
+    return this.prisma.signal.update({
+      where: { id: signalId },
+      data: { outcome, outcomeReason: reason, retryCount },
+    });
+  }
+
+  private recordStageLog(runId: string, agentName: string, counters: StageCounters, startedAt: Date, finishedAt: Date) {
+    const summary = `${counters.attempted} attempted, ${counters.failed} failed`;
+    return this.prisma.agentLog.create({
+      data: {
+        researchRunId: runId,
+        agentName,
+        status: counters.failed > 0 && counters.failed === counters.attempted && counters.attempted > 0 ? "FAILED" : "COMPLETED",
+        summary,
+        startedAt,
+        finishedAt,
+      },
+    });
   }
 
   private async logStage<T>(runId: string, agentName: string, fn: () => Promise<T>): Promise<T> {

@@ -112,7 +112,11 @@ export default function ExecutiveDashboard() {
             <p className="px-5 py-6 text-sm text-gray-500">No research runs yet. Click "Run research now" to start.</p>
           )}
           {runs.map((run) => (
-            <div key={run.id} className="group px-5 py-3 flex items-center justify-between text-sm hover:bg-gray-50/60 transition-colors duration-150">
+            <Link
+              key={run.id}
+              href={`/dashboard/research-runs/${run.id}`}
+              className={`group px-5 py-3 flex items-center justify-between text-sm hover:bg-gray-50/60 transition-colors duration-150 ${FOCUS_RING}`}
+            >
               <div>
                 <span className="text-gray-800">{run.trigger}</span>
                 {run.targetCompany && <span className="text-gray-500"> — {run.targetCompany}</span>}
@@ -122,14 +126,18 @@ export default function ExecutiveDashboard() {
                 <StatusBadge status={run.status} />
                 <span>{new Date(run.startedAt).toLocaleString()}</span>
                 <button
-                  onClick={() => handleDeleteRun(run.id)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleDeleteRun(run.id);
+                  }}
                   aria-label="Delete research run"
                   className={`opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-gray-400 hover:text-red-600 transition-colors duration-150 cursor-pointer rounded ${FOCUS_RING}`}
                 >
                   <Trash2 size={14} />
                 </button>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
       </Card>

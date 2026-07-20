@@ -161,6 +161,45 @@ export interface ResearchRun {
   _count?: { signals: number };
 }
 
+export interface AgentLog {
+  id: string;
+  agentName: string;
+  status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+  summary: string | null;
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+export type SignalOutcome =
+  | "PENDING"
+  | "OPPORTUNITY_CREATED"
+  | "NOT_AN_OPPORTUNITY"
+  | "FILTERED_BY_RULES"
+  | "ANALYSIS_FAILED"
+  | "SCORING_FAILED"
+  | "PACKAGING_FAILED"
+  | "SAVE_FAILED";
+
+export interface RunSignal {
+  id: string;
+  source: string;
+  url: string;
+  title: string;
+  content: string;
+  companyName: string | null;
+  capturedAt: string;
+  outcome: SignalOutcome;
+  outcomeReason: string | null;
+  retryCount: number;
+  opportunity: { id: string } | null;
+}
+
+export interface ResearchRunDetail extends ResearchRun {
+  agentLogs: AgentLog[];
+  signals: RunSignal[];
+}
+
 export const api = {
   auth: {
     register: (data: { name: string; email: string; password: string }) =>
@@ -171,7 +210,7 @@ export const api = {
   research: {
     run: () => request<{ message: string }>("/research/run", { method: "POST" }),
     listRuns: () => request<ResearchRun[]>("/research/runs"),
-    getRun: (id: string) => request<ResearchRun>(`/research/runs/${id}`),
+    getRun: (id: string) => request<ResearchRunDetail>(`/research/runs/${id}`),
     deleteRun: (id: string) => request<{ message: string }>(`/research/runs/${id}`, { method: "DELETE" }),
   },
   opportunities: {

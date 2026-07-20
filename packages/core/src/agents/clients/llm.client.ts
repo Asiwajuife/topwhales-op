@@ -1,10 +1,16 @@
 import { Injectable, Logger } from "@nestjs/common";
 import Anthropic from "@anthropic-ai/sdk";
+import { withRetry } from "../sources/retry";
+import { describeAnthropicError, getAnthropicRetryConfig, isRetryableAnthropicError } from "./anthropic-retry";
 
 export interface LlmJsonOptions {
   system: string;
   prompt: string;
   maxTokens?: number;
+  /** Identifies the calling agent/purpose in retry and failure logs, e.g. "ScoringAgent.score". */
+  label?: string;
+  /** Called once per retry attempt, letting the caller track retry counts (e.g. per signal) without parsing logs. */
+  onRetry?: () => void;
 }
 
 @Injectable()
@@ -19,11 +25,28 @@ export class LlmClient {
 
   /** Calls Claude and parses the response as JSON. Caller's prompt must instruct JSON-only output. */
   async generateJson<T>(opts: LlmJsonOptions): Promise<T> {
-    const response = await this.client.messages.create({
-      model: this.model,
-      max_tokens: opts.maxTokens ?? 2048,
-      system: opts.system,
-      messages: [{ role: "user", content: opts.prompt }],
+    const label = opts.label ?? "LlmClient.generateJson";
+
+    const response = await withRetry(
+      () =>
+        this.client.messages.create({
+          model: this.model,
+          max_tokens: opts.maxTokens ?? 2048,
+          system: opts.system,
+          messages: [{ role: "user", content: opts.prompt }],
+        }),
+      getAnthropicRetryConfig(),
+      {
+        isRetryable: isRetryableAnthropicError,
+        onRetry: (err, attempt, delayMs) => {
+          this.logger.warn(`[${label}] Claude call failed on attempt ${attempt} (${describeAnthropicError(err)}) — retrying in ${delayMs}ms`);
+          opts.onRetry?.();
+        },
+      },
+    ).catch((err) => {
+      const reason = isRetryableAnthropicError(err) ? "retries exhausted" : "not retryable";
+      this.logger.error(`[${label}] Claude call gave up (${reason}): ${describeAnthropicError(err)}`);
+      throw err;
     });
 
     const block = response.content.find((b) => b.type === "text");
@@ -31,7 +54,7 @@ export class LlmClient {
 
     const jsonMatch = text.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
     if (!jsonMatch) {
-      this.logger.error(`LLM response was not parseable JSON: ${text.slice(0, 200)}`);
+      this.logger.error(`[${label}] LLM response was not parseable JSON: ${text.slice(0, 200)}`);
       throw new Error("LLM did not return valid JSON");
     }
 

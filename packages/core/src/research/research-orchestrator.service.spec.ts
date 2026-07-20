@@ -49,7 +49,7 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
     researchRun: { create: jest.Mock; update: jest.Mock };
     workflowConfig: { findUnique: jest.Mock };
     agentLog: { create: jest.Mock; update: jest.Mock };
-    signal: { create: jest.Mock };
+    signal: { create: jest.Mock; update: jest.Mock };
     opportunity: { create: jest.Mock };
   };
   let signalCollector: jest.Mocked<Pick<SignalCollectorAgent, "collectMarketSignals">>;
@@ -57,6 +57,14 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
   let scorer: jest.Mocked<Pick<ScoringAgent, "score">>;
   let serviceGenerator: jest.Mocked<Pick<ServiceGeneratorAgent, "generate">>;
   let orchestrator: ResearchOrchestratorService;
+
+  function signalUpdateCalls() {
+    return prisma.signal.update.mock.calls.map((call) => call[0]);
+  }
+
+  function agentLogFor(agentName: string) {
+    return prisma.agentLog.create.mock.calls.map((call) => call[0].data).find((data) => data.agentName === agentName);
+  }
 
   beforeEach(() => {
     prisma = {
@@ -69,7 +77,10 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
         create: jest.fn().mockResolvedValue({ id: "log-1" }),
         update: jest.fn().mockResolvedValue({}),
       },
-      signal: { create: jest.fn().mockResolvedValue({ id: "signal-1" }) },
+      signal: {
+        create: jest.fn().mockResolvedValue({ id: "signal-1" }),
+        update: jest.fn().mockResolvedValue({}),
+      },
       opportunity: { create: jest.fn().mockResolvedValue({ id: "opportunity-1" }) },
     };
     signalCollector = { collectMarketSignals: jest.fn().mockResolvedValue([RAW_SIGNAL]) };
@@ -98,9 +109,13 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
     await orchestrator.runResearch("workspace-1", "MANUAL");
 
     expect(prisma.opportunity.create).toHaveBeenCalledTimes(1);
+    expect(signalUpdateCalls()).toContainEqual({
+      where: { id: "signal-1" },
+      data: { outcome: "OPPORTUNITY_CREATED", outcomeReason: null, retryCount: 0 },
+    });
   });
 
-  it("excludes an opportunity whose score is one point below minScoreThreshold", async () => {
+  it("excludes an opportunity whose score is one point below minScoreThreshold, recording why", async () => {
     prisma.workflowConfig.findUnique.mockResolvedValue({
       generateServicePackages: true,
       minScoreThreshold: 50,
@@ -113,9 +128,13 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
 
     expect(prisma.opportunity.create).not.toHaveBeenCalled();
     expect(serviceGenerator.generate).not.toHaveBeenCalled();
+    expect(signalUpdateCalls()).toContainEqual({
+      where: { id: "signal-1" },
+      data: { outcome: "FILTERED_BY_RULES", outcomeReason: "score 49 below threshold 50", retryCount: 0 },
+    });
   });
 
-  it("excludes an opportunity whose complexity is not in allowedComplexity, even with a high score", async () => {
+  it("excludes an opportunity whose complexity is not in allowedComplexity, even with a high score, recording why", async () => {
     prisma.workflowConfig.findUnique.mockResolvedValue({
       generateServicePackages: true,
       minScoreThreshold: 0,
@@ -128,6 +147,10 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
 
     expect(prisma.opportunity.create).not.toHaveBeenCalled();
     expect(serviceGenerator.generate).not.toHaveBeenCalled();
+    expect(signalUpdateCalls()).toContainEqual({
+      where: { id: "signal-1" },
+      data: { outcome: "FILTERED_BY_RULES", outcomeReason: 'complexity "high" not in allowed list [low, medium]', retryCount: 0 },
+    });
   });
 
   it("includes an opportunity whose complexity is the sole allowed value (boundary: exact match)", async () => {
@@ -144,5 +167,93 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
     expect(prisma.opportunity.create).toHaveBeenCalledTimes(1);
     const createArgs = prisma.opportunity.create.mock.calls[0][0];
     expect(createArgs.data.score.create.totalScore).toBe(10);
+  });
+
+  it("records NOT_AN_OPPORTUNITY when the analyst rejects the signal, without scoring or packaging", async () => {
+    prisma.workflowConfig.findUnique.mockResolvedValue({
+      generateServicePackages: true,
+      minScoreThreshold: 0,
+      allowedComplexity: ["low", "medium", "high"],
+    });
+    analyst.analyze.mockResolvedValue({ ...makeAnalysis(), isOpportunity: false });
+
+    await orchestrator.runResearch("workspace-1", "MANUAL");
+
+    expect(scorer.score).not.toHaveBeenCalled();
+    expect(serviceGenerator.generate).not.toHaveBeenCalled();
+    expect(signalUpdateCalls()).toContainEqual({
+      where: { id: "signal-1" },
+      data: { outcome: "NOT_AN_OPPORTUNITY", outcomeReason: null, retryCount: 0 },
+    });
+  });
+
+  it("records ANALYSIS_FAILED with the error message and retry count when analysis fails after retries", async () => {
+    prisma.workflowConfig.findUnique.mockResolvedValue({
+      generateServicePackages: true,
+      minScoreThreshold: 0,
+      allowedComplexity: ["low", "medium", "high"],
+    });
+    analyst.analyze.mockImplementation(async (_signal, onRetry) => {
+      onRetry?.();
+      onRetry?.();
+      throw new Error("Claude call gave up (retries exhausted)");
+    });
+
+    await orchestrator.runResearch("workspace-1", "MANUAL");
+
+    expect(scorer.score).not.toHaveBeenCalled();
+    expect(signalUpdateCalls()).toContainEqual({
+      where: { id: "signal-1" },
+      data: { outcome: "ANALYSIS_FAILED", outcomeReason: "Claude call gave up (retries exhausted)", retryCount: 2 },
+    });
+  });
+
+  it("records SCORING_FAILED (not ANALYSIS_FAILED) when scoring throws after analysis already succeeded", async () => {
+    prisma.workflowConfig.findUnique.mockResolvedValue({
+      generateServicePackages: true,
+      minScoreThreshold: 0,
+      allowedComplexity: ["low", "medium", "high"],
+    });
+    analyst.analyze.mockResolvedValue(makeAnalysis());
+    scorer.score.mockRejectedValue(new Error("scoring blew up"));
+
+    await orchestrator.runResearch("workspace-1", "MANUAL");
+
+    expect(serviceGenerator.generate).not.toHaveBeenCalled();
+    expect(signalUpdateCalls()).toContainEqual({
+      where: { id: "signal-1" },
+      data: { outcome: "SCORING_FAILED", outcomeReason: "scoring blew up", retryCount: 0 },
+    });
+  });
+
+  it("writes a per-stage AgentLog summary for OpportunityAnalyst, Scoring, and ServiceGenerator", async () => {
+    prisma.workflowConfig.findUnique.mockResolvedValue({
+      generateServicePackages: true,
+      minScoreThreshold: 0,
+      allowedComplexity: ["low", "medium", "high"],
+    });
+    analyst.analyze.mockResolvedValue(makeAnalysis());
+    scorer.score.mockResolvedValue(makeScore(10));
+
+    await orchestrator.runResearch("workspace-1", "MANUAL");
+
+    expect(agentLogFor("OpportunityAnalyst")).toMatchObject({ summary: "1 attempted, 0 failed", status: "COMPLETED" });
+    expect(agentLogFor("Scoring")).toMatchObject({ summary: "1 attempted, 0 failed", status: "COMPLETED" });
+    expect(agentLogFor("ServiceGenerator")).toMatchObject({ summary: "1 attempted, 0 failed", status: "COMPLETED" });
+  });
+
+  it("marks a stage AgentLog as FAILED when every attempt at that stage fails", async () => {
+    prisma.workflowConfig.findUnique.mockResolvedValue({
+      generateServicePackages: true,
+      minScoreThreshold: 0,
+      allowedComplexity: ["low", "medium", "high"],
+    });
+    analyst.analyze.mockRejectedValue(new Error("down"));
+
+    await orchestrator.runResearch("workspace-1", "MANUAL");
+
+    expect(agentLogFor("OpportunityAnalyst")).toMatchObject({ summary: "1 attempted, 1 failed", status: "FAILED" });
+    // Scoring/ServiceGenerator were never attempted for this signal, so they're not failures.
+    expect(agentLogFor("Scoring")).toMatchObject({ summary: "0 attempted, 0 failed", status: "COMPLETED" });
   });
 });

@@ -1,4 +1,5 @@
 import { RawSignal } from "./types";
+import { fetchWithRetry } from "./retry";
 
 interface HnHit {
   title: string;
@@ -9,10 +10,9 @@ interface HnHit {
 
 /** Hacker News via the public Algolia search API — no key required. */
 export async function collectHackerNewsSignals(query: string): Promise<RawSignal[]> {
-  const res = await fetch(
+  const res = await fetchWithRetry(
     `https://hn.algolia.com/api/v1/search_by_date?query=${encodeURIComponent(query)}&tags=story&hitsPerPage=20`,
   );
-  if (!res.ok) return [];
   const data = (await res.json()) as { hits: HnHit[] };
 
   return data.hits
