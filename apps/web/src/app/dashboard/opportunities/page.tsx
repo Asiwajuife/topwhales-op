@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Bookmark, BookOpen, Trash2, X } from "lucide-react";
 import { api, Opportunity } from "@/lib/api";
-import { Card, Skeleton, FOCUS_RING } from "@/components/ui";
+import { Card, Skeleton, FOCUS_RING, UndoToast, useUndoToast } from "@/components/ui";
 import { ScorePill } from "@/components/score-pill";
 
 const STATUS_FILTERS = ["NEW", "INTERESTED", "NOT_INTERESTED"] as const;
@@ -16,6 +16,7 @@ export default function OpportunityFeedPage() {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
+  const { toast, show, dismiss } = useUndoToast();
 
   function load() {
     setLoading(true);
@@ -51,12 +52,15 @@ export default function OpportunityFeedPage() {
 
   async function handleDeleteSelected() {
     if (selected.size === 0) return;
-    if (!confirm(`Delete ${selected.size} selected opportunit${selected.size === 1 ? "y" : "ies"}? This cannot be undone.`)) return;
     setDeleting(true);
     setError(null);
     try {
-      await api.opportunities.bulkDelete(Array.from(selected));
+      const { ids, count } = await api.opportunities.bulkDelete(Array.from(selected));
       load();
+      show(`Deleted ${count} opportunit${count === 1 ? "y" : "ies"}`, async () => {
+        await api.opportunities.restore(ids);
+        load();
+      });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -66,12 +70,15 @@ export default function OpportunityFeedPage() {
 
   async function handleDeleteAll() {
     if (opportunities.length === 0) return;
-    if (!confirm(`Delete all ${opportunities.length} opportunities currently shown? This cannot be undone.`)) return;
     setDeleting(true);
     setError(null);
     try {
-      await api.opportunities.bulkDelete(opportunities.map((o) => o.id));
+      const { ids, count } = await api.opportunities.bulkDelete(opportunities.map((o) => o.id));
       load();
+      show(`Deleted ${count} opportunit${count === 1 ? "y" : "ies"}`, async () => {
+        await api.opportunities.restore(ids);
+        load();
+      });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -195,6 +202,7 @@ export default function OpportunityFeedPage() {
             </Card>
           ))}
       </div>
+      <UndoToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

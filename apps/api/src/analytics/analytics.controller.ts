@@ -15,18 +15,22 @@ export class AnalyticsController {
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
     const [statusCounts, scoreAgg, interestedPackages, signals7d, signals30d] = await Promise.all([
-      this.prisma.opportunity.groupBy({ by: ["status"], where: { workspaceId }, _count: true }),
+      this.prisma.opportunity.groupBy({ by: ["status"], where: { workspaceId, deletedAt: null }, _count: true }),
       this.prisma.opportunityScore.aggregate({
-        where: { opportunity: { workspaceId } },
+        where: { opportunity: { workspaceId, deletedAt: null } },
         _avg: { totalScore: true },
         _max: { totalScore: true },
       }),
       this.prisma.servicePackage.findMany({
-        where: { opportunity: { workspaceId, status: "INTERESTED" } },
+        where: { opportunity: { workspaceId, status: "INTERESTED", deletedAt: null } },
         select: { id: true, name: true, pricing: true, opportunityId: true },
       }),
-      this.prisma.signal.count({ where: { researchRun: { workspaceId }, capturedAt: { gte: sevenDaysAgo } } }),
-      this.prisma.signal.count({ where: { researchRun: { workspaceId }, capturedAt: { gte: thirtyDaysAgo } } }),
+      this.prisma.signal.count({
+        where: { researchRun: { workspaceId, deletedAt: null }, capturedAt: { gte: sevenDaysAgo } },
+      }),
+      this.prisma.signal.count({
+        where: { researchRun: { workspaceId, deletedAt: null }, capturedAt: { gte: thirtyDaysAgo } },
+      }),
     ]);
 
     const funnel = { NEW: 0, INTERESTED: 0, NOT_INTERESTED: 0 };

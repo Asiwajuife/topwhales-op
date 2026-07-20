@@ -22,7 +22,7 @@ export class ResearchController {
   @Get("runs")
   async listRuns(@CurrentUser() user: AuthUser) {
     return this.prisma.researchRun.findMany({
-      where: { workspaceId: user.workspaceId },
+      where: { workspaceId: user.workspaceId, deletedAt: null },
       orderBy: { startedAt: "desc" },
       take: 20,
       include: { _count: { select: { signals: true } } },
@@ -32,16 +32,26 @@ export class ResearchController {
   @Get("runs/:id")
   async getRun(@Param("id") id: string, @CurrentUser() user: AuthUser) {
     return this.prisma.researchRun.findFirst({
-      where: { id, workspaceId: user.workspaceId },
+      where: { id, workspaceId: user.workspaceId, deletedAt: null },
       include: { agentLogs: true, signals: { include: { opportunity: true } } },
     });
   }
 
   @Delete("runs/:id")
   async deleteRun(@Param("id") id: string, @CurrentUser() user: AuthUser) {
+    const existing = await this.prisma.researchRun.findFirst({
+      where: { id, workspaceId: user.workspaceId, deletedAt: null },
+    });
+    if (!existing) throw new NotFoundException();
+    await this.prisma.researchRun.update({ where: { id }, data: { deletedAt: new Date() } });
+    return { message: "Research run deleted", id };
+  }
+
+  @Post("runs/:id/restore")
+  async restoreRun(@Param("id") id: string, @CurrentUser() user: AuthUser) {
     const existing = await this.prisma.researchRun.findFirst({ where: { id, workspaceId: user.workspaceId } });
     if (!existing) throw new NotFoundException();
-    await this.prisma.researchRun.delete({ where: { id } });
-    return { message: "Research run deleted" };
+    await this.prisma.researchRun.update({ where: { id }, data: { deletedAt: null } });
+    return { message: "Research run restored" };
   }
 }

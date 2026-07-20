@@ -14,15 +14,15 @@ export class ReportsController {
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     const [newOpportunitiesCount, topOpportunities, runs] = await Promise.all([
-      this.prisma.opportunity.count({ where: { workspaceId, createdAt: { gte: since } } }),
+      this.prisma.opportunity.count({ where: { workspaceId, deletedAt: null, createdAt: { gte: since } } }),
       this.prisma.opportunity.findMany({
-        where: { workspaceId, createdAt: { gte: since } },
+        where: { workspaceId, deletedAt: null, createdAt: { gte: since } },
         include: { score: true },
         orderBy: { score: { totalScore: "desc" } },
         take: 5,
       }),
       this.prisma.researchRun.findMany({
-        where: { workspaceId, startedAt: { gte: since } },
+        where: { workspaceId, deletedAt: null, startedAt: { gte: since } },
         include: { _count: { select: { signals: true } } },
         orderBy: { startedAt: "desc" },
       }),

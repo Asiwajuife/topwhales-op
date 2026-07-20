@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, Opportunity, ResearchRun } from "@/lib/api";
 import { Play, TrendingUp, Radar, Clock, Trash2 } from "lucide-react";
-import { Card, Skeleton, FOCUS_RING } from "@/components/ui";
+import { Card, Skeleton, FOCUS_RING, UndoToast, useUndoToast } from "@/components/ui";
 import { StatCard, StatusBadge } from "@/components/stat-card";
 
 export default function ExecutiveDashboard() {
@@ -13,6 +13,7 @@ export default function ExecutiveDashboard() {
   const [running, setRunning] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { toast, show, dismiss } = useUndoToast();
 
   async function load() {
     const [opps, runList] = await Promise.all([api.opportunities.list(), api.research.listRuns()]);
@@ -40,11 +41,14 @@ export default function ExecutiveDashboard() {
   }
 
   async function handleDeleteRun(id: string) {
-    if (!confirm("Delete this research run and its collected signals? This cannot be undone.")) return;
     setError(null);
     try {
       await api.research.deleteRun(id);
       setRuns((prev) => prev.filter((r) => r.id !== id));
+      show("Research run deleted", async () => {
+        await api.research.restoreRun(id);
+        load();
+      });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -133,6 +137,7 @@ export default function ExecutiveDashboard() {
           ))}
         </div>
       </Card>
+      <UndoToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

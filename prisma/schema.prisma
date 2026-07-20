@@ -82,6 +82,7 @@ model ResearchRun {
   startedAt   DateTime    @default(now())
   finishedAt  DateTime?
   error       String?
+  deletedAt   DateTime?
 
   signals     Signal[]
   agentLogs   AgentLog[]
@@ -149,6 +150,7 @@ model Opportunity {
   status              OpportunityStatus @default(NEW)
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
+  deletedAt           DateTime?
 
   score               OpportunityScore?
   servicePackage      ServicePackage?

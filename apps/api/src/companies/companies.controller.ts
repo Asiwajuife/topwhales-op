@@ -35,7 +35,9 @@ export class CompaniesController {
   async detail(@Param("id") id: string, @CurrentUser() user: AuthUser) {
     return this.prisma.company.findFirst({
       where: { id, workspaceId: user.workspaceId },
-      include: { opportunities: { include: { score: true, servicePackage: true } } },
+      include: {
+        opportunities: { where: { deletedAt: null }, include: { score: true, servicePackage: true } },
+      },
     });
   }
 }
