@@ -134,6 +134,12 @@ export interface WorkflowConfig {
   allowedComplexity: string[];
 }
 
+export interface ReportDeliveryConfig {
+  email: string;
+  enabled: boolean;
+  lastSentAt: string | null;
+}
+
 export interface AnalyticsSummary {
   funnel: { NEW: number; INTERESTED: number; NOT_INTERESTED: number };
   avgScore: number;
@@ -203,6 +209,9 @@ export const api = {
     getWorkflow: () => request<WorkflowConfig>("/settings/workflow"),
     updateWorkflow: (data: WorkflowConfig) =>
       request<WorkflowConfig>("/settings/workflow", { method: "PUT", body: JSON.stringify(data) }),
+    getReportDelivery: () => request<ReportDeliveryConfig>("/settings/report-delivery"),
+    updateReportDelivery: (data: { email: string; enabled: boolean }) =>
+      request<ReportDeliveryConfig>("/settings/report-delivery", { method: "PUT", body: JSON.stringify(data) }),
   },
   roadmap: {
     get: (opportunityId: string) => request<LearningRoadmap | null>(`/opportunities/${opportunityId}/roadmap`),

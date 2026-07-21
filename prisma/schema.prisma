@@ -33,11 +33,12 @@ model Workspace {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  schedule       ResearchSchedule?
-  researchRuns   ResearchRun[]
-  opportunities  Opportunity[]
-  companies      Company[]
-  workflowConfig WorkflowConfig?
+  schedule             ResearchSchedule?
+  researchRuns         ResearchRun[]
+  opportunities        Opportunity[]
+  companies            Company[]
+  workflowConfig       WorkflowConfig?
+  reportDeliveryConfig ReportDeliveryConfig?
 
   @@map("workspaces")
 }
@@ -272,6 +273,20 @@ model WorkflowConfig {
   updatedAt               DateTime  @updatedAt
 
   @@map("workflow_configs")
+}
+
+// ─── Weekly report email delivery ───────────────────────────────────────────
+model ReportDeliveryConfig {
+  id          String    @id @default(uuid())
+  workspaceId String    @unique
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+
+  email       String
+  enabled     Boolean   @default(false)
+  lastSentAt  DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@map("report_delivery_configs")
 }
 
 // ─── Companies (one-click analysis) ─────────────────────────────────────────

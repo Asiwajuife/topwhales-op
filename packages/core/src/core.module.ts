@@ -8,6 +8,8 @@ import { ScoringAgent } from "./agents/scoring.agent";
 import { ServiceGeneratorAgent } from "./agents/service-generator.agent";
 import { RoadmapGeneratorAgent } from "./agents/roadmap-generator.agent";
 import { ResearchOrchestratorService } from "./research/research-orchestrator.service";
+import { WeeklyReportService } from "./reports/weekly-report.service";
+import { WeeklyReportDeliveryService } from "./reports/weekly-report-delivery.service";
 
 /** Shared providers used by both the API server and the worker process. */
 @Global()
@@ -22,6 +24,8 @@ import { ResearchOrchestratorService } from "./research/research-orchestrator.se
     ServiceGeneratorAgent,
     RoadmapGeneratorAgent,
     ResearchOrchestratorService,
+    WeeklyReportService,
+    WeeklyReportDeliveryService,
   ],
   exports: [
     PrismaService,
@@ -33,6 +37,8 @@ import { ResearchOrchestratorService } from "./research/research-orchestrator.se
     ServiceGeneratorAgent,
     RoadmapGeneratorAgent,
     ResearchOrchestratorService,
+    WeeklyReportService,
+    WeeklyReportDeliveryService,
   ],
 })
 export class CoreModule {}

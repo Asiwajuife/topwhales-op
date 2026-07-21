@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, WorkflowConfig } from "@/lib/api";
+import { api, ReportDeliveryConfig, WorkflowConfig } from "@/lib/api";
 import { Card, FOCUS_RING } from "@/components/ui";
 
 const CADENCES = ["DAILY", "WEEKLY", "MONTHLY"] as const;
@@ -20,6 +20,14 @@ export default function SettingsPage() {
   });
   const [savingWorkflow, setSavingWorkflow] = useState(false);
 
+  const [reportDelivery, setReportDelivery] = useState<ReportDeliveryConfig>({
+    email: "",
+    enabled: false,
+    lastSentAt: null,
+  });
+  const [reportEmailDraft, setReportEmailDraft] = useState("");
+  const [savingReportDelivery, setSavingReportDelivery] = useState(false);
+
   useEffect(() => {
     api.settings
       .getSchedule()
@@ -31,6 +39,13 @@ export default function SettingsPage() {
       })
       .catch((e) => setError(e.message));
     api.settings.getWorkflow().then(setWorkflow).catch((e) => setError(e.message));
+    api.settings
+      .getReportDelivery()
+      .then((r) => {
+        setReportDelivery(r);
+        setReportEmailDraft(r.email);
+      })
+      .catch((e) => setError(e.message));
   }, []);
 
   async function save(nextCadence: string, nextEnabled: boolean) {
@@ -57,6 +72,20 @@ export default function SettingsPage() {
       setError((e as Error).message);
     } finally {
       setSavingWorkflow(false);
+    }
+  }
+
+  async function saveReportDelivery(next: { email: string; enabled: boolean }) {
+    setSavingReportDelivery(true);
+    setError(null);
+    try {
+      const updated = await api.settings.updateReportDelivery(next);
+      setReportDelivery(updated);
+      setReportEmailDraft(updated.email);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSavingReportDelivery(false);
     }
   }
 
@@ -156,6 +185,45 @@ export default function SettingsPage() {
             ))}
           </div>
         </div>
+      </Card>
+
+      <Card className="p-6 mt-6">
+        <h2 className="text-sm font-medium text-gray-800 mb-1">Weekly report email</h2>
+        <p className="text-xs text-gray-500 mb-4">
+          Get the same digest shown on the Reports page delivered to your inbox every Monday.
+        </p>
+
+        <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer mb-4">
+          <input
+            type="checkbox"
+            checked={reportDelivery.enabled}
+            disabled={savingReportDelivery}
+            onChange={(e) => saveReportDelivery({ email: reportEmailDraft, enabled: e.target.checked })}
+            className={`rounded border-gray-300 bg-gray-100 cursor-pointer ${FOCUS_RING}`}
+          />
+          Email me the weekly report
+        </label>
+
+        <div className="flex items-center gap-2">
+          <input
+            type="email"
+            value={reportEmailDraft}
+            disabled={savingReportDelivery}
+            onChange={(e) => setReportEmailDraft(e.target.value)}
+            placeholder="you@example.com"
+            className={`flex-1 rounded-md bg-gray-50 border border-gray-200 px-3 py-1.5 text-sm text-gray-900 ${FOCUS_RING}`}
+          />
+          <button
+            onClick={() => saveReportDelivery({ email: reportEmailDraft, enabled: reportDelivery.enabled })}
+            disabled={savingReportDelivery || reportEmailDraft === reportDelivery.email}
+            className={`text-xs px-3 py-1.5 rounded-full border border-gray-200 text-gray-600 hover:text-gray-900 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+          >
+            Save
+          </button>
+        </div>
+        {reportDelivery.lastSentAt && (
+          <p className="text-xs text-gray-500 mt-2">Last sent {new Date(reportDelivery.lastSentAt).toLocaleString()}</p>
+        )}
       </Card>
     </div>
   );

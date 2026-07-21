@@ -9,3 +9,6 @@ export * from "./agents/service-generator.agent";
 export * from "./agents/roadmap-generator.agent";
 export * from "./agents/sources/types";
 export * from "./research/research-orchestrator.service";
+export * from "./reports/weekly-report.service";
+export * from "./reports/weekly-report-email";
+export * from "./reports/weekly-report-delivery.service";
