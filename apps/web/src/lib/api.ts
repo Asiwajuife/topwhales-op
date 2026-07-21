@@ -134,6 +134,14 @@ export interface WorkflowConfig {
   allowedComplexity: string[];
 }
 
+export interface ScoreAlertConfig {
+  scoreThreshold: number;
+  webhookEnabled: boolean;
+  webhookUrl: string | null;
+  emailEnabled: boolean;
+  email: string | null;
+}
+
 export interface AnalyticsSummary {
   funnel: { NEW: number; INTERESTED: number; NOT_INTERESTED: number };
   avgScore: number;
@@ -203,6 +211,9 @@ export const api = {
     getWorkflow: () => request<WorkflowConfig>("/settings/workflow"),
     updateWorkflow: (data: WorkflowConfig) =>
       request<WorkflowConfig>("/settings/workflow", { method: "PUT", body: JSON.stringify(data) }),
+    getScoreAlerts: () => request<ScoreAlertConfig>("/settings/score-alerts"),
+    updateScoreAlerts: (data: ScoreAlertConfig) =>
+      request<ScoreAlertConfig>("/settings/score-alerts", { method: "PUT", body: JSON.stringify(data) }),
   },
   roadmap: {
     get: (opportunityId: string) => request<LearningRoadmap | null>(`/opportunities/${opportunityId}/roadmap`),

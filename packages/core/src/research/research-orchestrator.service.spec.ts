@@ -4,6 +4,7 @@ import { SignalCollectorAgent } from "../agents/signal-collector.agent";
 import { OpportunityAnalystAgent, OpportunityAnalysis } from "../agents/opportunity-analyst.agent";
 import { ScoringAgent, OpportunityScoreResult } from "../agents/scoring.agent";
 import { ServiceGeneratorAgent } from "../agents/service-generator.agent";
+import { ScoreAlertService } from "../notifications/score-alert.service";
 import { RawSignal } from "../agents/sources/types";
 
 const RAW_SIGNAL: RawSignal = {
@@ -56,6 +57,7 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
   let analyst: jest.Mocked<Pick<OpportunityAnalystAgent, "analyze">>;
   let scorer: jest.Mocked<Pick<ScoringAgent, "score">>;
   let serviceGenerator: jest.Mocked<Pick<ServiceGeneratorAgent, "generate">>;
+  let scoreAlerts: jest.Mocked<Pick<ScoreAlertService, "notifyIfThresholdCrossed">>;
   let orchestrator: ResearchOrchestratorService;
 
   beforeEach(() => {
@@ -76,6 +78,7 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
     analyst = { analyze: jest.fn() };
     scorer = { score: jest.fn() };
     serviceGenerator = { generate: jest.fn().mockResolvedValue({ name: "Onboarding Autopilot" }) };
+    scoreAlerts = { notifyIfThresholdCrossed: jest.fn().mockResolvedValue(undefined) };
 
     orchestrator = new ResearchOrchestratorService(
       prisma as unknown as PrismaService,
@@ -83,6 +86,7 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
       analyst as unknown as OpportunityAnalystAgent,
       scorer as unknown as ScoringAgent,
       serviceGenerator as unknown as ServiceGeneratorAgent,
+      scoreAlerts as unknown as ScoreAlertService,
     );
   });
 
@@ -144,5 +148,37 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
     expect(prisma.opportunity.create).toHaveBeenCalledTimes(1);
     const createArgs = prisma.opportunity.create.mock.calls[0][0];
     expect(createArgs.data.score.create.totalScore).toBe(10);
+  });
+
+  it("fires the score-threshold notification for the newly created opportunity", async () => {
+    prisma.workflowConfig.findUnique.mockResolvedValue({
+      generateServicePackages: true,
+      minScoreThreshold: 0,
+      allowedComplexity: ["low", "medium", "high"],
+    });
+    analyst.analyze.mockResolvedValue(makeAnalysis("medium"));
+    scorer.score.mockResolvedValue(makeScore(90));
+
+    await orchestrator.runResearch("workspace-1", "MANUAL");
+
+    expect(scoreAlerts.notifyIfThresholdCrossed).toHaveBeenCalledWith(
+      "workspace-1",
+      { id: "opportunity-1", problemSummary: "Manual onboarding data entry" },
+      expect.objectContaining({ totalScore: 90 }),
+    );
+  });
+
+  it("does not fire the score-threshold notification for a signal filtered out by workflow rules", async () => {
+    prisma.workflowConfig.findUnique.mockResolvedValue({
+      generateServicePackages: true,
+      minScoreThreshold: 50,
+      allowedComplexity: ["low", "medium", "high"],
+    });
+    analyst.analyze.mockResolvedValue(makeAnalysis("medium"));
+    scorer.score.mockResolvedValue(makeScore(10));
+
+    await orchestrator.runResearch("workspace-1", "MANUAL");
+
+    expect(scoreAlerts.notifyIfThresholdCrossed).not.toHaveBeenCalled();
   });
 });

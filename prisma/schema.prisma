@@ -20,7 +20,7 @@ model User {
   createdAt                 DateTime @default(now())
   updatedAt                 DateTime @updatedAt
 
-  workspace    Workspace? @relation("WorkspaceOwner")
+  workspace Workspace? @relation("WorkspaceOwner")
 
   @@map("users")
 }
@@ -33,11 +33,12 @@ model Workspace {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  schedule       ResearchSchedule?
-  researchRuns   ResearchRun[]
-  opportunities  Opportunity[]
-  companies      Company[]
-  workflowConfig WorkflowConfig?
+  schedule         ResearchSchedule?
+  researchRuns     ResearchRun[]
+  opportunities    Opportunity[]
+  companies        Company[]
+  workflowConfig   WorkflowConfig?
+  scoreAlertConfig ScoreAlertConfig?
 
   @@map("workspaces")
 }
@@ -76,18 +77,18 @@ enum RunStatus {
 }
 
 model ResearchRun {
-  id          String      @id @default(uuid())
-  workspaceId String
-  workspace   Workspace   @relation(fields: [workspaceId], references: [id])
-  trigger     RunTrigger
-  status      RunStatus   @default(PENDING)
+  id            String     @id @default(uuid())
+  workspaceId   String
+  workspace     Workspace  @relation(fields: [workspaceId], references: [id])
+  trigger       RunTrigger
+  status        RunStatus  @default(PENDING)
   targetCompany String?
-  startedAt   DateTime    @default(now())
-  finishedAt  DateTime?
-  error       String?
+  startedAt     DateTime   @default(now())
+  finishedAt    DateTime?
+  error         String?
 
-  signals     Signal[]
-  agentLogs   AgentLog[]
+  signals   Signal[]
+  agentLogs AgentLog[]
 
   @@map("research_runs")
 }
@@ -118,7 +119,7 @@ model Signal {
   companyName   String?
   capturedAt    DateTime    @default(now())
 
-  opportunity   Opportunity?
+  opportunity Opportunity?
 
   @@index([researchRunId])
   @@map("signals")
@@ -132,13 +133,13 @@ enum OpportunityStatus {
 }
 
 model Opportunity {
-  id                  String            @id @default(uuid())
-  workspaceId         String
-  workspace           Workspace         @relation(fields: [workspaceId], references: [id])
-  signalId            String?           @unique
-  signal              Signal?           @relation(fields: [signalId], references: [id], onDelete: SetNull)
-  companyId           String?
-  company             Company?          @relation(fields: [companyId], references: [id])
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  signalId    String?   @unique
+  signal      Signal?   @relation(fields: [signalId], references: [id], onDelete: SetNull)
+  companyId   String?
+  company     Company?  @relation(fields: [companyId], references: [id])
 
   problemSummary      String
   businessImpact      String
@@ -153,18 +154,18 @@ model Opportunity {
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
 
-  score               OpportunityScore?
-  servicePackage      ServicePackage?
-  roadmap             LearningRoadmap?
+  score          OpportunityScore?
+  servicePackage ServicePackage?
+  roadmap        LearningRoadmap?
 
   @@index([workspaceId])
   @@map("opportunities")
 }
 
 model OpportunityScore {
-  id                   String      @id @default(uuid())
-  opportunityId        String      @unique
-  opportunity          Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  id            String      @id @default(uuid())
+  opportunityId String      @unique
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
 
   demand               Int
   competition          Int
@@ -182,9 +183,9 @@ model OpportunityScore {
 }
 
 model ServicePackage {
-  id             String      @id @default(uuid())
-  opportunityId  String      @unique
-  opportunity    Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  id            String      @id @default(uuid())
+  opportunityId String      @unique
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
 
   name           String
   description    String
@@ -207,37 +208,37 @@ enum ResourceType {
 }
 
 model LearningRoadmap {
-  id                         String      @id @default(uuid())
-  opportunityId              String      @unique
-  opportunity                Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  id            String      @id @default(uuid())
+  opportunityId String      @unique
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
 
   overallSummary             String
   estimatedTimeToProficiency String
   monetizationGuidance       String
   careerPaths                String[]
   businessIdeas              String[]
-  createdAt                  DateTime    @default(now())
-  updatedAt                  DateTime    @updatedAt
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
 
-  milestones                 RoadmapMilestone[]
-  resources                  RoadmapResource[]
+  milestones RoadmapMilestone[]
+  resources  RoadmapResource[]
 
   @@map("learning_roadmaps")
 }
 
 model RoadmapMilestone {
-  id            String          @id @default(uuid())
-  roadmapId     String
-  roadmap       LearningRoadmap @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  id        String          @id @default(uuid())
+  roadmapId String
+  roadmap   LearningRoadmap @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
 
   order         Int
   title         String
   description   String
   estimatedTime String
   exercises     String[]
-  completed     Boolean         @default(false)
+  completed     Boolean  @default(false)
 
-  resources     RoadmapResource[]
+  resources RoadmapResource[]
 
   @@index([roadmapId])
   @@map("roadmap_milestones")
@@ -254,7 +255,7 @@ model RoadmapResource {
   type        ResourceType
   searchQuery String
   url         String
-  saved       Boolean           @default(false)
+  saved       Boolean      @default(false)
 
   @@index([roadmapId])
   @@map("roadmap_resources")
@@ -262,31 +263,50 @@ model RoadmapResource {
 
 // ─── Workflow rules ──────────────────────────────────────────────────────────
 model WorkflowConfig {
-  id                      String    @id @default(uuid())
-  workspaceId             String    @unique
-  workspace               Workspace @relation(fields: [workspaceId], references: [id])
+  id          String    @id @default(uuid())
+  workspaceId String    @unique
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
 
-  generateServicePackages Boolean   @default(true)
-  minScoreThreshold       Int       @default(0)
-  allowedComplexity       String[]  @default(["low", "medium", "high"])
-  updatedAt               DateTime  @updatedAt
+  generateServicePackages Boolean  @default(true)
+  minScoreThreshold       Int      @default(0)
+  allowedComplexity       String[] @default(["low", "medium", "high"])
+  updatedAt               DateTime @updatedAt
 
   @@map("workflow_configs")
 }
 
+// ─── Score-threshold notifications ─────────────────────────────────────────
+model ScoreAlertConfig {
+  id          String    @id @default(uuid())
+  workspaceId String    @unique
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+
+  scoreThreshold Int @default(80)
+
+  webhookEnabled Boolean @default(false)
+  webhookUrl     String?
+
+  emailEnabled Boolean @default(false)
+  email        String?
+
+  updatedAt DateTime @updatedAt
+
+  @@map("score_alert_configs")
+}
+
 // ─── Companies (one-click analysis) ─────────────────────────────────────────
 model Company {
-  id              String        @id @default(uuid())
+  id              String    @id @default(uuid())
   workspaceId     String
-  workspace       Workspace     @relation(fields: [workspaceId], references: [id])
+  workspace       Workspace @relation(fields: [workspaceId], references: [id])
   name            String
   domain          String?
   profile         Json?
   aiMaturityScore Int?
   lastAnalyzedAt  DateTime?
-  createdAt       DateTime      @default(now())
+  createdAt       DateTime  @default(now())
 
-  opportunities   Opportunity[]
+  opportunities Opportunity[]
 
   @@index([workspaceId])
   @@map("companies")
