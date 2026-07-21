@@ -63,6 +63,34 @@ export default function CompanyDetailPage() {
               ))}
             </div>
           )}
+
+          {company.profile.enrichment && (
+            <div className="mt-4 bg-brand-600/5 border border-brand-600/20 rounded-md px-3 py-3">
+              <p className="text-xs uppercase tracking-wide text-gray-500 mb-2">Crunchbase enrichment</p>
+              <div className="grid grid-cols-2 gap-2 text-xs text-gray-700">
+                <p>
+                  <span className="text-gray-500">Funding raised:</span>{" "}
+                  {company.profile.enrichment.fundingTotalUsd != null
+                    ? `$${company.profile.enrichment.fundingTotalUsd.toLocaleString()}`
+                    : "Unknown"}
+                </p>
+                <p>
+                  <span className="text-gray-500">Employees:</span> {company.profile.enrichment.employeeRange ?? "Unknown"}
+                </p>
+                {company.profile.enrichment.categories.length > 0 && (
+                  <p className="col-span-2">
+                    <span className="text-gray-500">Categories:</span> {company.profile.enrichment.categories.join(", ")}
+                  </p>
+                )}
+                {company.profile.enrichment.shortDescription && (
+                  <p className="col-span-2">
+                    <span className="text-gray-500">Description:</span> {company.profile.enrichment.shortDescription}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
           <p className="text-xs text-gray-400 mt-3">
             Based on {company.profile.signalsConsidered} signal{company.profile.signalsConsidered === 1 ? "" : "s"} ·{" "}
             {new Date(company.profile.generatedAt).toLocaleString()}

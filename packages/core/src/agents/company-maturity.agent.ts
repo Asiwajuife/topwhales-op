@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { LlmClient } from "./clients/llm.client";
 import { RawSignal } from "./sources/types";
+import { CrunchbaseEnrichment } from "../enrichment/crunchbase.client";
 
 export interface MaturityRubricDimension {
   dimension: string;
@@ -39,6 +40,8 @@ Score the company using EXACTLY this rubric — 5 dimensions worth 20 points eac
 
 If the signals provide little or no evidence for a dimension, award low points and say so plainly in the rationale rather than guessing.
 
+If verified company data (funding total, employee count, categories) is provided below, treat it as strong, reliable evidence for dimension 5 in particular — prefer it over guessing from inferred signals when the two disagree.
+
 Respond with ONLY a JSON object:
 {
   "summary": string (2-3 sentences, overall AI-maturity narrative),
@@ -52,18 +55,26 @@ Respond with ONLY a JSON object:
 export class CompanyMaturityAgent {
   constructor(private readonly llm: LlmClient) {}
 
-  async assess(companyName: string, signals: RawSignal[]): Promise<CompanyMaturityResult> {
+  async assess(companyName: string, signals: RawSignal[], enrichment?: CrunchbaseEnrichment | null): Promise<CompanyMaturityResult> {
     const signalText = signals
       .map((s, i) => `[${i + 1}] (${s.source}) ${s.title}\n${s.content.slice(0, 800)}`)
       .join("\n\n")
       .slice(0, 12000);
+
+    const enrichmentText = enrichment
+      ? `\n\nVerified company data (from Crunchbase):\n- Total funding raised: ${
+          enrichment.fundingTotalUsd != null ? `$${enrichment.fundingTotalUsd.toLocaleString()}` : "unknown"
+        }\n- Employee count range: ${enrichment.employeeRange ?? "unknown"}\n- Categories: ${
+          enrichment.categories.join(", ") || "unknown"
+        }\n- Description: ${enrichment.shortDescription ?? "none"}`
+      : "";
 
     const result = await this.llm.generateJson<{
       summary: string;
       rubric: { points: number; rationale: string }[];
     }>({
       system: SYSTEM_PROMPT,
-      prompt: `Company: ${companyName}\n\nSignals (${signals.length}):\n${signalText}`,
+      prompt: `Company: ${companyName}\n\nSignals (${signals.length}):\n${signalText}${enrichmentText}`,
       maxTokens: 1024,
     });
 

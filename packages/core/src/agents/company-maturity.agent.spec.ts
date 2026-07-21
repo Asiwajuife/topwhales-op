@@ -1,6 +1,7 @@
 import { CompanyMaturityAgent } from "./company-maturity.agent";
 import { LlmClient } from "./clients/llm.client";
 import { RawSignal } from "./sources/types";
+import { CrunchbaseEnrichment } from "../enrichment/crunchbase.client";
 
 const SIGNAL: RawSignal = {
   source: "hackernews",
@@ -88,5 +89,34 @@ describe("CompanyMaturityAgent", () => {
 
     expect(result.rubric[0].points).toBe(16);
     expect(result.rubric[1].points).toBe(10);
+  });
+
+  it("includes Crunchbase enrichment data in the prompt when provided", async () => {
+    llm.generateJson.mockResolvedValue({ summary: "s", rubric: validDims([0, 0, 0, 0, 0]) });
+    const enrichment: CrunchbaseEnrichment = {
+      source: "crunchbase",
+      fundingTotalUsd: 5_000_000,
+      employeeRange: "c_00051_00100",
+      categories: ["SaaS", "Fintech"],
+      shortDescription: "A fintech SaaS company.",
+      fetchedAt: "2026-07-21T00:00:00.000Z",
+    };
+
+    await agent.assess("Acme Inc", [SIGNAL], enrichment);
+
+    const promptArg = llm.generateJson.mock.calls[0][0].prompt;
+    expect(promptArg).toContain("Verified company data (from Crunchbase)");
+    expect(promptArg).toContain("$5,000,000");
+    expect(promptArg).toContain("c_00051_00100");
+    expect(promptArg).toContain("SaaS, Fintech");
+  });
+
+  it("omits the enrichment section from the prompt when no enrichment is provided", async () => {
+    llm.generateJson.mockResolvedValue({ summary: "s", rubric: validDims([0, 0, 0, 0, 0]) });
+
+    await agent.assess("Acme Inc", [SIGNAL]);
+
+    const promptArg = llm.generateJson.mock.calls[0][0].prompt;
+    expect(promptArg).not.toContain("Verified company data");
   });
 });

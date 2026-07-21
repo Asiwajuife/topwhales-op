@@ -5,6 +5,7 @@ import { OpportunityAnalystAgent } from "../agents/opportunity-analyst.agent";
 import { ScoringAgent } from "../agents/scoring.agent";
 import { ServiceGeneratorAgent } from "../agents/service-generator.agent";
 import { CompanyMaturityAgent } from "../agents/company-maturity.agent";
+import { CrunchbaseClient, CrunchbaseEnrichment } from "../enrichment/crunchbase.client";
 import { RawSignal } from "../agents/sources/types";
 import { Prisma, RunTrigger } from "@prisma/client";
 
@@ -19,6 +20,7 @@ export class ResearchOrchestratorService {
     private readonly scorer: ScoringAgent,
     private readonly serviceGenerator: ServiceGeneratorAgent,
     private readonly maturityAgent: CompanyMaturityAgent,
+    private readonly crunchbaseClient: CrunchbaseClient,
   ) {}
 
   /** Runs the full pipeline: collect -> analyze -> score -> package. Used by both scheduled and on-demand triggers. */
@@ -46,7 +48,7 @@ export class ResearchOrchestratorService {
           ? await this.prisma.company.update({ where: { id: existing.id }, data: { lastAnalyzedAt: new Date() } })
           : await this.prisma.company.create({ data: { workspaceId, name: targetCompany, lastAnalyzedAt: new Date() } });
 
-        await this.assessCompanyMaturity(company.id, targetCompany, rawSignals);
+        await this.assessCompanyMaturity(workspaceId, company.id, targetCompany, rawSignals);
       }
 
       let createdCount = 0;
@@ -109,7 +111,9 @@ export class ResearchOrchestratorService {
 
   /** Synthesizes an AI-maturity profile from the signals gathered for this company. Never throws — a failed
    *  assessment shouldn't fail the whole research run, since opportunity discovery already succeeded by this point. */
-  private async assessCompanyMaturity(companyId: string, companyName: string, signals: RawSignal[]): Promise<void> {
+  private async assessCompanyMaturity(workspaceId: string, companyId: string, companyName: string, signals: RawSignal[]): Promise<void> {
+    const enrichment = await this.lookupEnrichment(workspaceId, companyName);
+
     if (signals.length === 0) {
       await this.prisma.company.update({
         where: { id: companyId },
@@ -119,6 +123,7 @@ export class ResearchOrchestratorService {
             rubric: [],
             signalsConsidered: 0,
             generatedAt: new Date().toISOString(),
+            enrichment,
           } as unknown as Prisma.InputJsonValue,
           aiMaturityScore: null,
         },
@@ -127,7 +132,7 @@ export class ResearchOrchestratorService {
     }
 
     try {
-      const result = await this.maturityAgent.assess(companyName, signals);
+      const result = await this.maturityAgent.assess(companyName, signals, enrichment);
       await this.prisma.company.update({
         where: { id: companyId },
         data: {
@@ -136,6 +141,7 @@ export class ResearchOrchestratorService {
             rubric: result.rubric,
             signalsConsidered: signals.length,
             generatedAt: new Date().toISOString(),
+            enrichment,
           } as unknown as Prisma.InputJsonValue,
           aiMaturityScore: result.score,
         },
@@ -143,6 +149,14 @@ export class ResearchOrchestratorService {
     } catch (err) {
       this.logger.warn(`Company maturity assessment failed for ${companyName}: ${(err as Error).message}`);
     }
+  }
+
+  /** Looks up paid Crunchbase enrichment for a company, opt-in per workspace. Returns null (never throws)
+   *  when no key is configured or the lookup fails — enrichment is additive, not required. */
+  private async lookupEnrichment(workspaceId: string, companyName: string): Promise<CrunchbaseEnrichment | null> {
+    const workspace = await this.prisma.workspace.findUnique({ where: { id: workspaceId } });
+    if (!workspace?.crunchbaseApiKey) return null;
+    return this.crunchbaseClient.lookupCompany(companyName, workspace.crunchbaseApiKey);
   }
 
   private async logStage<T>(runId: string, agentName: string, fn: () => Promise<T>): Promise<T> {

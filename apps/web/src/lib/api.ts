@@ -70,11 +70,21 @@ export interface CompanyMaturityRubricEntry {
   rationale: string;
 }
 
+export interface CompanyEnrichment {
+  source: "crunchbase";
+  fundingTotalUsd: number | null;
+  employeeRange: string | null;
+  categories: string[];
+  shortDescription: string | null;
+  fetchedAt: string;
+}
+
 export interface CompanyProfile {
   summary: string;
   rubric: CompanyMaturityRubricEntry[];
   signalsConsidered: number;
   generatedAt: string;
+  enrichment?: CompanyEnrichment | null;
 }
 
 export interface Company {
@@ -214,6 +224,12 @@ export const api = {
     getWorkflow: () => request<WorkflowConfig>("/settings/workflow"),
     updateWorkflow: (data: WorkflowConfig) =>
       request<WorkflowConfig>("/settings/workflow", { method: "PUT", body: JSON.stringify(data) }),
+    getCompanyEnrichment: () => request<{ configured: boolean }>("/settings/company-enrichment"),
+    updateCompanyEnrichment: (crunchbaseApiKey: string) =>
+      request<{ configured: boolean }>("/settings/company-enrichment", {
+        method: "PUT",
+        body: JSON.stringify({ crunchbaseApiKey }),
+      }),
   },
   roadmap: {
     get: (opportunityId: string) => request<LearningRoadmap | null>(`/opportunities/${opportunityId}/roadmap`),

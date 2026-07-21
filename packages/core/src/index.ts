@@ -9,3 +9,4 @@ export * from "./agents/roadmap-generator.agent";
 export * from "./agents/company-maturity.agent";
 export * from "./agents/sources/types";
 export * from "./research/research-orchestrator.service";
+export * from "./enrichment/crunchbase.client";
