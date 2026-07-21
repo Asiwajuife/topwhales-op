@@ -6,6 +6,7 @@ import { Bookmark, BookOpen, Trash2, X } from "lucide-react";
 import { api, Opportunity } from "@/lib/api";
 import { Card, Skeleton, FOCUS_RING } from "@/components/ui";
 import { ScorePill } from "@/components/score-pill";
+import { ExportButton } from "@/components/export-button";
 
 const STATUS_FILTERS = ["NEW", "INTERESTED", "NOT_INTERESTED"] as const;
 
@@ -95,6 +96,7 @@ export default function OpportunityFeedPage() {
               {s.replace("_", " ")}
             </FilterButton>
           ))}
+          <ExportButton opportunities={opportunities} filenamePrefix="opportunity-feed" />
         </div>
       </div>
 

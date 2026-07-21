@@ -8,3 +8,4 @@ export * from "./agents/service-generator.agent";
 export * from "./agents/roadmap-generator.agent";
 export * from "./agents/sources/types";
 export * from "./research/research-orchestrator.service";
+export * from "./webhooks/opportunity-webhook.service";

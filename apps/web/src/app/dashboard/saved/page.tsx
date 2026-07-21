@@ -6,6 +6,7 @@ import { Trash2 } from "lucide-react";
 import { api, Opportunity } from "@/lib/api";
 import { ScorePill } from "@/components/score-pill";
 import { Card, Skeleton, FOCUS_RING } from "@/components/ui";
+import { ExportButton } from "@/components/export-button";
 
 export default function SavedPage() {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
@@ -73,8 +74,13 @@ export default function SavedPage() {
 
   return (
     <div className="p-8 max-w-5xl animate-fade-in">
-      <h1 className="text-2xl font-semibold text-gray-900 tracking-tight mb-1">Interested / Watchlist</h1>
-      <p className="text-sm text-gray-600 mb-6">Opportunities you've marked Interested.</p>
+      <div className="flex items-start justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-semibold text-gray-900 tracking-tight mb-1">Interested / Watchlist</h1>
+          <p className="text-sm text-gray-600">Opportunities you've marked Interested.</p>
+        </div>
+        <ExportButton opportunities={opportunities} filenamePrefix="watchlist" />
+      </div>
 
       {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
 
