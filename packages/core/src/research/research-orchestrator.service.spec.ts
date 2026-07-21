@@ -5,6 +5,7 @@ import { OpportunityAnalystAgent, OpportunityAnalysis } from "../agents/opportun
 import { ScoringAgent, OpportunityScoreResult } from "../agents/scoring.agent";
 import { ServiceGeneratorAgent } from "../agents/service-generator.agent";
 import { CompanyMaturityAgent, CompanyMaturityResult } from "../agents/company-maturity.agent";
+import { CrunchbaseClient, CrunchbaseEnrichment } from "../enrichment/crunchbase.client";
 import { RawSignal } from "../agents/sources/types";
 
 const RAW_SIGNAL: RawSignal = {
@@ -53,12 +54,14 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
     signal: { create: jest.Mock };
     opportunity: { create: jest.Mock };
     company: { findFirst: jest.Mock; update: jest.Mock; create: jest.Mock };
+    workspace: { findUnique: jest.Mock };
   };
   let signalCollector: jest.Mocked<Pick<SignalCollectorAgent, "collectMarketSignals" | "collectCompanySignals">>;
   let analyst: jest.Mocked<Pick<OpportunityAnalystAgent, "analyze">>;
   let scorer: jest.Mocked<Pick<ScoringAgent, "score">>;
   let serviceGenerator: jest.Mocked<Pick<ServiceGeneratorAgent, "generate">>;
   let maturityAgent: jest.Mocked<Pick<CompanyMaturityAgent, "assess">>;
+  let crunchbaseClient: jest.Mocked<Pick<CrunchbaseClient, "lookupCompany">>;
   let orchestrator: ResearchOrchestratorService;
 
   beforeEach(() => {
@@ -79,6 +82,7 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
         create: jest.fn().mockResolvedValue({ id: "company-1" }),
         update: jest.fn().mockResolvedValue({ id: "company-1" }),
       },
+      workspace: { findUnique: jest.fn().mockResolvedValue({ crunchbaseApiKey: null }) },
     };
     signalCollector = {
       collectMarketSignals: jest.fn().mockResolvedValue([RAW_SIGNAL]),
@@ -88,6 +92,7 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
     scorer = { score: jest.fn() };
     serviceGenerator = { generate: jest.fn().mockResolvedValue({ name: "Onboarding Autopilot" }) };
     maturityAgent = { assess: jest.fn() };
+    crunchbaseClient = { lookupCompany: jest.fn().mockResolvedValue(null) };
 
     orchestrator = new ResearchOrchestratorService(
       prisma as unknown as PrismaService,
@@ -96,6 +101,7 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
       scorer as unknown as ScoringAgent,
       serviceGenerator as unknown as ServiceGeneratorAgent,
       maturityAgent as unknown as CompanyMaturityAgent,
+      crunchbaseClient as unknown as CrunchbaseClient,
     );
   });
 
@@ -168,12 +174,14 @@ describe("ResearchOrchestratorService — company AI-maturity assessment", () =>
     signal: { create: jest.Mock };
     opportunity: { create: jest.Mock };
     company: { findFirst: jest.Mock; update: jest.Mock; create: jest.Mock };
+    workspace: { findUnique: jest.Mock };
   };
   let signalCollector: jest.Mocked<Pick<SignalCollectorAgent, "collectMarketSignals" | "collectCompanySignals">>;
   let analyst: jest.Mocked<Pick<OpportunityAnalystAgent, "analyze">>;
   let scorer: jest.Mocked<Pick<ScoringAgent, "score">>;
   let serviceGenerator: jest.Mocked<Pick<ServiceGeneratorAgent, "generate">>;
   let maturityAgent: jest.Mocked<Pick<CompanyMaturityAgent, "assess">>;
+  let crunchbaseClient: jest.Mocked<Pick<CrunchbaseClient, "lookupCompany">>;
   let orchestrator: ResearchOrchestratorService;
 
   function makeMaturityResult(score: number): CompanyMaturityResult {
@@ -208,6 +216,7 @@ describe("ResearchOrchestratorService — company AI-maturity assessment", () =>
         create: jest.fn().mockResolvedValue({ id: "company-1" }),
         update: jest.fn().mockResolvedValue({ id: "company-1" }),
       },
+      workspace: { findUnique: jest.fn().mockResolvedValue({ crunchbaseApiKey: null }) },
     };
     signalCollector = {
       collectMarketSignals: jest.fn().mockResolvedValue([]),
@@ -217,6 +226,7 @@ describe("ResearchOrchestratorService — company AI-maturity assessment", () =>
     scorer = { score: jest.fn() };
     serviceGenerator = { generate: jest.fn() };
     maturityAgent = { assess: jest.fn() };
+    crunchbaseClient = { lookupCompany: jest.fn().mockResolvedValue(null) };
 
     orchestrator = new ResearchOrchestratorService(
       prisma as unknown as PrismaService,
@@ -225,6 +235,7 @@ describe("ResearchOrchestratorService — company AI-maturity assessment", () =>
       scorer as unknown as ScoringAgent,
       serviceGenerator as unknown as ServiceGeneratorAgent,
       maturityAgent as unknown as CompanyMaturityAgent,
+      crunchbaseClient as unknown as CrunchbaseClient,
     );
   });
 
@@ -233,7 +244,7 @@ describe("ResearchOrchestratorService — company AI-maturity assessment", () =>
 
     await orchestrator.runResearch("workspace-1", "COMPANY_ANALYSIS", "Acme Inc");
 
-    expect(maturityAgent.assess).toHaveBeenCalledWith("Acme Inc", [RAW_SIGNAL]);
+    expect(maturityAgent.assess).toHaveBeenCalledWith("Acme Inc", [RAW_SIGNAL], null);
     const updateCalls = prisma.company.update.mock.calls.map((call) => call[0]);
     const maturityUpdate = updateCalls.find((c) => c.data.aiMaturityScore !== undefined);
     expect(maturityUpdate).toMatchObject({
@@ -243,6 +254,7 @@ describe("ResearchOrchestratorService — company AI-maturity assessment", () =>
         profile: {
           summary: makeMaturityResult(65).summary,
           signalsConsidered: 1,
+          enrichment: null,
         },
       },
     });
@@ -267,5 +279,48 @@ describe("ResearchOrchestratorService — company AI-maturity assessment", () =>
     expect(prisma.researchRun.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: "COMPLETED" }) }),
     );
+  });
+
+  it("does not call Crunchbase when the workspace has no crunchbaseApiKey configured", async () => {
+    maturityAgent.assess.mockResolvedValue(makeMaturityResult(65));
+
+    await orchestrator.runResearch("workspace-1", "COMPANY_ANALYSIS", "Acme Inc");
+
+    expect(crunchbaseClient.lookupCompany).not.toHaveBeenCalled();
+  });
+
+  it("looks up Crunchbase enrichment when configured and merges it into the profile and the maturity prompt", async () => {
+    const enrichment: CrunchbaseEnrichment = {
+      source: "crunchbase",
+      fundingTotalUsd: 5_000_000,
+      employeeRange: "c_00051_00100",
+      categories: ["SaaS", "Fintech"],
+      shortDescription: "A fintech SaaS company.",
+      fetchedAt: "2026-07-21T00:00:00.000Z",
+    };
+    prisma.workspace.findUnique.mockResolvedValue({ crunchbaseApiKey: "cb-key-123" });
+    crunchbaseClient.lookupCompany.mockResolvedValue(enrichment);
+    maturityAgent.assess.mockResolvedValue(makeMaturityResult(65));
+
+    await orchestrator.runResearch("workspace-1", "COMPANY_ANALYSIS", "Acme Inc");
+
+    expect(crunchbaseClient.lookupCompany).toHaveBeenCalledWith("Acme Inc", "cb-key-123");
+    expect(maturityAgent.assess).toHaveBeenCalledWith("Acme Inc", [RAW_SIGNAL], enrichment);
+    const updateCalls = prisma.company.update.mock.calls.map((call) => call[0]);
+    const maturityUpdate = updateCalls.find((c) => c.data.aiMaturityScore !== undefined);
+    expect(maturityUpdate.data.profile.enrichment).toEqual(enrichment);
+  });
+
+  it("merges a null enrichment into the profile (rather than omitting the key) when Crunchbase yields nothing", async () => {
+    signalCollector.collectCompanySignals.mockResolvedValue([]);
+    prisma.workspace.findUnique.mockResolvedValue({ crunchbaseApiKey: "cb-key-123" });
+    crunchbaseClient.lookupCompany.mockResolvedValue(null);
+
+    await orchestrator.runResearch("workspace-1", "COMPANY_ANALYSIS", "Ghost Corp");
+
+    expect(crunchbaseClient.lookupCompany).toHaveBeenCalledWith("Ghost Corp", "cb-key-123");
+    const updateCalls = prisma.company.update.mock.calls.map((call) => call[0]);
+    const maturityUpdate = updateCalls.find((c) => c.data.aiMaturityScore !== undefined);
+    expect(maturityUpdate.data.profile.enrichment).toBeNull();
   });
 });

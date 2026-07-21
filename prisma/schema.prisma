@@ -23,12 +23,13 @@ model User {
 }
 
 model Workspace {
-  id        String   @id @default(uuid())
-  name      String
-  ownerId   String   @unique
-  owner     User     @relation("WorkspaceOwner", fields: [ownerId], references: [id])
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id               String   @id @default(uuid())
+  name             String
+  ownerId          String   @unique
+  owner            User     @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+  crunchbaseApiKey String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   schedule       ResearchSchedule?
   researchRuns   ResearchRun[]

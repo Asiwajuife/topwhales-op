@@ -20,6 +20,10 @@ export default function SettingsPage() {
   });
   const [savingWorkflow, setSavingWorkflow] = useState(false);
 
+  const [crunchbaseConfigured, setCrunchbaseConfigured] = useState(false);
+  const [crunchbaseKeyDraft, setCrunchbaseKeyDraft] = useState("");
+  const [savingCrunchbase, setSavingCrunchbase] = useState(false);
+
   useEffect(() => {
     api.settings
       .getSchedule()
@@ -31,6 +35,10 @@ export default function SettingsPage() {
       })
       .catch((e) => setError(e.message));
     api.settings.getWorkflow().then(setWorkflow).catch((e) => setError(e.message));
+    api.settings
+      .getCompanyEnrichment()
+      .then((c) => setCrunchbaseConfigured(c.configured))
+      .catch((e) => setError(e.message));
   }, []);
 
   async function save(nextCadence: string, nextEnabled: boolean) {
@@ -57,6 +65,20 @@ export default function SettingsPage() {
       setError((e as Error).message);
     } finally {
       setSavingWorkflow(false);
+    }
+  }
+
+  async function saveCrunchbaseKey(key: string) {
+    setSavingCrunchbase(true);
+    setError(null);
+    try {
+      const updated = await api.settings.updateCompanyEnrichment(key);
+      setCrunchbaseConfigured(updated.configured);
+      setCrunchbaseKeyDraft("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSavingCrunchbase(false);
     }
   }
 
@@ -155,6 +177,49 @@ export default function SettingsPage() {
               </button>
             ))}
           </div>
+        </div>
+      </Card>
+
+      <Card className="p-6 mt-6">
+        <h2 className="text-sm font-medium text-gray-800 mb-1">Company enrichment (Crunchbase)</h2>
+        <p className="text-xs text-gray-500 mb-4">
+          Optional paid enrichment for Company Analysis: funding, headcount, and category data merged
+          into the AI-maturity profile alongside the free signals. Leave unset and Company Analysis
+          keeps working exactly as it does now, just without the extra data.
+        </p>
+
+        <p className="text-xs text-gray-600 mb-3">
+          {crunchbaseConfigured ? "An API key is configured." : "No API key configured."}
+        </p>
+
+        <div className="flex items-end gap-2">
+          <div className="flex-1">
+            <label className="block text-xs uppercase tracking-wide text-gray-500 mb-1.5">Crunchbase API key</label>
+            <input
+              type="password"
+              value={crunchbaseKeyDraft}
+              disabled={savingCrunchbase}
+              onChange={(e) => setCrunchbaseKeyDraft(e.target.value)}
+              placeholder={crunchbaseConfigured ? "Paste a new key to replace it" : "Paste your Crunchbase API key"}
+              className={`w-full bg-gray-50 border border-gray-200 rounded-md px-3 py-1.5 text-sm text-gray-900 ${FOCUS_RING}`}
+            />
+          </div>
+          <button
+            onClick={() => saveCrunchbaseKey(crunchbaseKeyDraft.trim())}
+            disabled={savingCrunchbase || !crunchbaseKeyDraft.trim()}
+            className={`text-xs px-3 py-1.5 rounded-full border border-gray-200 text-gray-600 hover:text-gray-900 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+          >
+            Save
+          </button>
+          {crunchbaseConfigured && (
+            <button
+              onClick={() => saveCrunchbaseKey("")}
+              disabled={savingCrunchbase}
+              className={`text-xs px-3 py-1.5 rounded-full border border-gray-200 text-gray-500 hover:text-red-600 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+            >
+              Clear
+            </button>
+          )}
         </div>
       </Card>
     </div>
