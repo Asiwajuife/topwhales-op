@@ -4,6 +4,7 @@ import { SignalCollectorAgent } from "../agents/signal-collector.agent";
 import { OpportunityAnalystAgent } from "../agents/opportunity-analyst.agent";
 import { ScoringAgent } from "../agents/scoring.agent";
 import { ServiceGeneratorAgent } from "../agents/service-generator.agent";
+import { ScoreAlertService } from "../notifications/score-alert.service";
 import { RunTrigger } from "@prisma/client";
 
 @Injectable()
@@ -16,6 +17,7 @@ export class ResearchOrchestratorService {
     private readonly analyst: OpportunityAnalystAgent,
     private readonly scorer: ScoringAgent,
     private readonly serviceGenerator: ServiceGeneratorAgent,
+    private readonly scoreAlerts: ScoreAlertService,
   ) {}
 
   /** Runs the full pipeline: collect -> analyze -> score -> package. Used by both scheduled and on-demand triggers. */
@@ -62,7 +64,7 @@ export class ResearchOrchestratorService {
 
           const servicePackage = generateServicePackages ? await this.serviceGenerator.generate(analysis) : null;
 
-          await this.prisma.opportunity.create({
+          const opportunity = await this.prisma.opportunity.create({
             data: {
               workspaceId,
               signalId: signal.id,
@@ -81,6 +83,8 @@ export class ResearchOrchestratorService {
             },
           });
           createdCount++;
+
+          await this.scoreAlerts.notifyIfThresholdCrossed(workspaceId, { id: opportunity.id, problemSummary: analysis.problemSummary }, score);
         } catch (err) {
           this.logger.warn(`Skipping signal ${signal.id}: ${(err as Error).message}`);
         }

@@ -8,4 +8,5 @@ export * from "./agents/scoring.agent";
 export * from "./agents/service-generator.agent";
 export * from "./agents/roadmap-generator.agent";
 export * from "./agents/sources/types";
+export * from "./notifications/score-alert.service";
 export * from "./research/research-orchestrator.service";
