@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Printer } from "lucide-react";
-import { api, Opportunity } from "@/lib/api";
+import { api, Opportunity, PaymentRequest } from "@/lib/api";
 import { Skeleton, FOCUS_RING } from "@/components/ui";
 
 const BRAND_STORAGE_KEY = "aios_proposal_sender";
@@ -31,10 +31,42 @@ export default function ProposalPage() {
   const [sender, setSender] = useState<SenderInfo>({ agencyName: "", contactEmail: "" });
   const [editingSender, setEditingSender] = useState(false);
 
+  const [paymentsEnabled, setPaymentsEnabled] = useState(false);
+  const [paymentRequest, setPaymentRequest] = useState<PaymentRequest | null>(null);
+  const [amountDraft, setAmountDraft] = useState("");
+  const [requestingPayment, setRequestingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+
   useEffect(() => {
     setSender(loadSender());
     api.opportunities.get(id).then(setOpp).catch((e) => setError(e.message));
+    api.payments
+      .getConfig()
+      .then((c) => setPaymentsEnabled(c.enabled))
+      .catch(() => setPaymentsEnabled(false));
+    api.payments
+      .get(id)
+      .then(setPaymentRequest)
+      .catch(() => setPaymentRequest(null));
   }, [id]);
+
+  async function requestPayment() {
+    const dollars = Number(amountDraft);
+    if (!Number.isFinite(dollars) || dollars <= 0) {
+      setPaymentError("Enter a valid build fee amount");
+      return;
+    }
+    setRequestingPayment(true);
+    setPaymentError(null);
+    try {
+      const created = await api.payments.create(id, { amountCents: Math.round(dollars * 100) });
+      setPaymentRequest(created);
+    } catch (e) {
+      setPaymentError((e as Error).message);
+    } finally {
+      setRequestingPayment(false);
+    }
+  }
 
   function saveSender(next: SenderInfo) {
     setSender(next);
@@ -156,6 +188,64 @@ export default function ProposalPage() {
           </p>
         </div>
       </div>
+
+      {paymentsEnabled && (
+        <div className="no-print mt-6 bg-white border border-gray-200 rounded-2xl p-5">
+          <h2 className="text-sm font-medium text-gray-800 mb-1">Request payment</h2>
+          <p className="text-xs text-gray-500 mb-4">Create a Stripe payment link for this package's build fee.</p>
+
+          {paymentRequest ? (
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm text-gray-800">
+                  ${(paymentRequest.amountCents / 100).toFixed(2)} {paymentRequest.currency.toUpperCase()}
+                </p>
+                <a
+                  href={paymentRequest.stripePaymentLinkUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`text-xs text-brand-700 underline break-all rounded ${FOCUS_RING}`}
+                >
+                  {paymentRequest.stripePaymentLinkUrl}
+                </a>
+              </div>
+              <span
+                className={`shrink-0 text-xs px-2.5 py-1 rounded-full border ${
+                  paymentRequest.status === "PAID"
+                    ? "bg-green-50 border-green-200 text-green-700"
+                    : "bg-amber-50 border-amber-200 text-amber-700"
+                }`}
+              >
+                {paymentRequest.status === "PAID" ? "Paid" : "Awaiting payment"}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-end gap-2">
+              <div>
+                <label className="block text-xs uppercase tracking-wide text-gray-500 mb-1">Build fee (USD)</label>
+                <input
+                  type="number"
+                  min={1}
+                  step="0.01"
+                  value={amountDraft}
+                  disabled={requestingPayment}
+                  onChange={(e) => setAmountDraft(e.target.value)}
+                  placeholder="5000"
+                  className={`w-32 bg-gray-50 border border-gray-200 rounded-md px-3 py-1.5 text-sm text-gray-900 ${FOCUS_RING}`}
+                />
+              </div>
+              <button
+                onClick={requestPayment}
+                disabled={requestingPayment || !amountDraft}
+                className={`rounded-full px-3 py-1.5 text-sm border border-brand-600/40 bg-brand-600/15 text-brand-700 hover:bg-brand-600/25 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+              >
+                Request payment
+              </button>
+            </div>
+          )}
+          {paymentError && <p className="text-xs text-red-600 mt-2">{paymentError}</p>}
+        </div>
+      )}
     </div>
   );
 }

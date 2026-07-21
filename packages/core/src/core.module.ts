@@ -7,6 +7,8 @@ import { ScoringAgent } from "./agents/scoring.agent";
 import { ServiceGeneratorAgent } from "./agents/service-generator.agent";
 import { RoadmapGeneratorAgent } from "./agents/roadmap-generator.agent";
 import { ResearchOrchestratorService } from "./research/research-orchestrator.service";
+import { StripeClient } from "./payments/stripe.client";
+import { PaymentService } from "./payments/payment.service";
 
 /** Shared providers used by both the API server and the worker process. */
 @Global()
@@ -20,6 +22,8 @@ import { ResearchOrchestratorService } from "./research/research-orchestrator.se
     ServiceGeneratorAgent,
     RoadmapGeneratorAgent,
     ResearchOrchestratorService,
+    StripeClient,
+    PaymentService,
   ],
   exports: [
     PrismaService,
@@ -30,6 +34,8 @@ import { ResearchOrchestratorService } from "./research/research-orchestrator.se
     ServiceGeneratorAgent,
     RoadmapGeneratorAgent,
     ResearchOrchestratorService,
+    StripeClient,
+    PaymentService,
   ],
 })
 export class CoreModule {}

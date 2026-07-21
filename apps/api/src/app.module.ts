@@ -9,6 +9,7 @@ import { SettingsModule } from "@/settings/settings.module";
 import { RoadmapModule } from "@/roadmap/roadmap.module";
 import { AnalyticsModule } from "@/analytics/analytics.module";
 import { ReportsModule } from "@/reports/reports.module";
+import { PaymentsModule } from "@/payments/payments.module";
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { ReportsModule } from "@/reports/reports.module";
     RoadmapModule,
     AnalyticsModule,
     ReportsModule,
+    PaymentsModule,
   ],
 })
 export class AppModule {}

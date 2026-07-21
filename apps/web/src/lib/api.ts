@@ -161,6 +161,15 @@ export interface ResearchRun {
   _count?: { signals: number };
 }
 
+export interface PaymentRequest {
+  id: string;
+  amountCents: number;
+  currency: string;
+  stripePaymentLinkUrl: string;
+  status: "PENDING" | "PAID";
+  paidAt: string | null;
+}
+
 export const api = {
   auth: {
     register: (data: { name: string; email: string; password: string }) =>
@@ -215,5 +224,14 @@ export const api = {
   },
   reports: {
     weekly: () => request<WeeklyReport>("/reports/weekly"),
+  },
+  payments: {
+    getConfig: () => request<{ enabled: boolean }>("/payments/config"),
+    get: (opportunityId: string) => request<PaymentRequest | null>(`/opportunities/${opportunityId}/payment-request`),
+    create: (opportunityId: string, data: { amountCents: number; currency?: string }) =>
+      request<PaymentRequest>(`/opportunities/${opportunityId}/payment-request`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
   },
 };
