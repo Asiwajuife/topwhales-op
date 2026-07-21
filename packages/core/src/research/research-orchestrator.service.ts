@@ -4,7 +4,31 @@ import { SignalCollectorAgent } from "../agents/signal-collector.agent";
 import { OpportunityAnalystAgent } from "../agents/opportunity-analyst.agent";
 import { ScoringAgent } from "../agents/scoring.agent";
 import { ServiceGeneratorAgent } from "../agents/service-generator.agent";
+import { cosineSimilarity, embedText } from "../embeddings/text-embedding";
 import { RunTrigger } from "@prisma/client";
+
+const DEFAULT_DUPLICATE_SIMILARITY_THRESHOLD = 0.6;
+const RECENT_SIGNAL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+interface EmbeddedSignal {
+  id: string;
+  embedding: number[];
+  capturedAt: Date;
+}
+
+/** Among candidates whose similarity to `embedding` clears `threshold`, returns the one captured earliest (or null). */
+function findEarliestDuplicate(
+  embedding: number[],
+  candidates: EmbeddedSignal[],
+  threshold: number,
+): EmbeddedSignal | null {
+  let earliest: EmbeddedSignal | null = null;
+  for (const candidate of candidates) {
+    if (cosineSimilarity(embedding, candidate.embedding) < threshold) continue;
+    if (!earliest || candidate.capturedAt < earliest.capturedAt) earliest = candidate;
+  }
+  return earliest;
+}
 
 @Injectable()
 export class ResearchOrchestratorService {
@@ -29,12 +53,18 @@ export class ResearchOrchestratorService {
       const generateServicePackages = config?.generateServicePackages ?? true;
       const minScoreThreshold = config?.minScoreThreshold ?? 0;
       const allowedComplexity = config?.allowedComplexity ?? ["low", "medium", "high"];
+      const duplicateSimilarityThreshold = config?.duplicateSimilarityThreshold ?? DEFAULT_DUPLICATE_SIMILARITY_THRESHOLD;
 
       const rawSignals = await this.logStage(run.id, "SignalCollector", () =>
         targetCompany
           ? this.signalCollector.collectCompanySignals(targetCompany)
           : this.signalCollector.collectMarketSignals(),
       );
+
+      // Loaded once and kept in memory as new signals are processed, rather than re-querying per
+      // signal — cheap at current data volumes and avoids a vector DB for what's ultimately a
+      // small, short-lived comparison set (30 days of one workspace's signals).
+      const recentSignals = await this.loadRecentSignalEmbeddings(workspaceId);
 
       let company: { id: string } | null = null;
       if (targetCompany) {
@@ -45,10 +75,21 @@ export class ResearchOrchestratorService {
       }
 
       let createdCount = 0;
+      let duplicateCount = 0;
       for (const raw of rawSignals) {
+        const embedding = embedText(`${raw.title}\n${raw.content.slice(0, 500)}`);
+        const duplicateOf = findEarliestDuplicate(embedding, recentSignals, duplicateSimilarityThreshold);
+
         const signal = await this.prisma.signal.create({
-          data: { researchRunId: run.id, ...raw },
+          data: { researchRunId: run.id, ...raw, embedding, duplicateOfId: duplicateOf?.id },
         });
+        recentSignals.push({ id: signal.id, embedding, capturedAt: signal.capturedAt });
+
+        if (duplicateOf) {
+          duplicateCount++;
+          this.logger.log(`Signal ${signal.id} treated as a duplicate of ${duplicateOf.id} (similarity >= ${duplicateSimilarityThreshold}), skipping analysis`);
+          continue;
+        }
 
         try {
           const analysis = await this.analyst.analyze(raw);
@@ -90,7 +131,9 @@ export class ResearchOrchestratorService {
         where: { id: run.id },
         data: { status: "COMPLETED", finishedAt: new Date() },
       });
-      this.logger.log(`Run ${run.id} completed: ${rawSignals.length} signals, ${createdCount} opportunities created`);
+      this.logger.log(
+        `Run ${run.id} completed: ${rawSignals.length} signals (${duplicateCount} duplicates), ${createdCount} opportunities created`,
+      );
     } catch (err) {
       await this.prisma.researchRun.update({
         where: { id: run.id },
@@ -100,6 +143,17 @@ export class ResearchOrchestratorService {
     }
 
     return run.id;
+  }
+
+  /** Signals from the last 30 days with an embedding already computed, across this workspace's runs
+   *  (dedup is scoped per-workspace — a story workspace A already saw shouldn't suppress it for workspace B). */
+  private async loadRecentSignalEmbeddings(workspaceId: string): Promise<EmbeddedSignal[]> {
+    const since = new Date(Date.now() - RECENT_SIGNAL_WINDOW_MS);
+    const rows = await this.prisma.signal.findMany({
+      where: { researchRun: { workspaceId }, capturedAt: { gte: since }, embedding: { isEmpty: false } },
+      select: { id: true, embedding: true, capturedAt: true },
+    });
+    return rows;
   }
 
   private async logStage<T>(runId: string, agentName: string, fn: () => Promise<T>): Promise<T> {
