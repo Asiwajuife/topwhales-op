@@ -30,10 +30,15 @@ export default function ProposalPage() {
   const [error, setError] = useState<string | null>(null);
   const [sender, setSender] = useState<SenderInfo>({ agencyName: "", contactEmail: "" });
   const [editingSender, setEditingSender] = useState(false);
+  const [bookingLinkUrl, setBookingLinkUrl] = useState<string | null>(null);
 
   useEffect(() => {
     setSender(loadSender());
     api.opportunities.get(id).then(setOpp).catch((e) => setError(e.message));
+    api.settings
+      .getBookingLink()
+      .then((b) => setBookingLinkUrl(b.bookingLinkUrl))
+      .catch(() => setBookingLinkUrl(null));
   }, [id]);
 
   function saveSender(next: SenderInfo) {
@@ -154,6 +159,16 @@ export default function ProposalPage() {
             Ready to move forward? Reply to this proposal or reach out directly
             {sender.contactEmail ? ` at ${sender.contactEmail}` : ""} and we'll schedule a kickoff call.
           </p>
+          {bookingLinkUrl && (
+            <a
+              href={bookingLinkUrl}
+              target="_blank"
+              rel="noreferrer"
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm border border-brand-600/40 bg-brand-600/15 text-brand-700 hover:bg-brand-600/25 transition-colors duration-150 mt-4 ${FOCUS_RING}`}
+            >
+              Schedule a kickoff call
+            </a>
+          )}
         </div>
       </div>
     </div>

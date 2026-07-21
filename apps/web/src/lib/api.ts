@@ -199,6 +199,12 @@ export const api = {
     getWorkflow: () => request<WorkflowConfig>("/settings/workflow"),
     updateWorkflow: (data: WorkflowConfig) =>
       request<WorkflowConfig>("/settings/workflow", { method: "PUT", body: JSON.stringify(data) }),
+    getBookingLink: () => request<{ bookingLinkUrl: string | null }>("/settings/booking-link"),
+    updateBookingLink: (bookingLinkUrl: string) =>
+      request<{ bookingLinkUrl: string | null }>("/settings/booking-link", {
+        method: "PUT",
+        body: JSON.stringify({ bookingLinkUrl }),
+      }),
   },
   roadmap: {
     get: (opportunityId: string) => request<LearningRoadmap | null>(`/opportunities/${opportunityId}/roadmap`),
