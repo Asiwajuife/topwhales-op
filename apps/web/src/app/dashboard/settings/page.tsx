@@ -20,6 +20,10 @@ export default function SettingsPage() {
   });
   const [savingWorkflow, setSavingWorkflow] = useState(false);
 
+  const [bookingLinkUrl, setBookingLinkUrl] = useState<string | null>(null);
+  const [bookingLinkDraft, setBookingLinkDraft] = useState("");
+  const [savingBookingLink, setSavingBookingLink] = useState(false);
+
   useEffect(() => {
     api.settings
       .getSchedule()
@@ -31,6 +35,13 @@ export default function SettingsPage() {
       })
       .catch((e) => setError(e.message));
     api.settings.getWorkflow().then(setWorkflow).catch((e) => setError(e.message));
+    api.settings
+      .getBookingLink()
+      .then((b) => {
+        setBookingLinkUrl(b.bookingLinkUrl);
+        setBookingLinkDraft(b.bookingLinkUrl ?? "");
+      })
+      .catch((e) => setError(e.message));
   }, []);
 
   async function save(nextCadence: string, nextEnabled: boolean) {
@@ -57,6 +68,20 @@ export default function SettingsPage() {
       setError((e as Error).message);
     } finally {
       setSavingWorkflow(false);
+    }
+  }
+
+  async function saveBookingLink() {
+    setSavingBookingLink(true);
+    setError(null);
+    try {
+      const updated = await api.settings.updateBookingLink(bookingLinkDraft.trim());
+      setBookingLinkUrl(updated.bookingLinkUrl);
+      setBookingLinkDraft(updated.bookingLinkUrl ?? "");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSavingBookingLink(false);
     }
   }
 
@@ -156,6 +181,35 @@ export default function SettingsPage() {
             ))}
           </div>
         </div>
+      </Card>
+
+      <Card className="p-6 mt-6">
+        <h2 className="text-sm font-medium text-gray-800 mb-1">Proposal booking link</h2>
+        <p className="text-xs text-gray-500 mb-4">
+          Paste your Cal.com or Calendly link and a "Schedule a kickoff call" button will appear on every generated proposal.
+        </p>
+
+        <div className="flex items-end gap-2">
+          <div className="flex-1">
+            <label className="block text-xs uppercase tracking-wide text-gray-500 mb-1.5">Booking link</label>
+            <input
+              type="url"
+              value={bookingLinkDraft}
+              disabled={savingBookingLink}
+              onChange={(e) => setBookingLinkDraft(e.target.value)}
+              placeholder="https://cal.com/you/kickoff"
+              className={`w-full bg-gray-50 border border-gray-200 rounded-md px-3 py-1.5 text-sm text-gray-900 ${FOCUS_RING}`}
+            />
+          </div>
+          <button
+            onClick={saveBookingLink}
+            disabled={savingBookingLink || bookingLinkDraft.trim() === (bookingLinkUrl ?? "")}
+            className={`text-xs px-3 py-1.5 rounded-full border border-gray-200 text-gray-600 hover:text-gray-900 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+          >
+            Save
+          </button>
+        </div>
+        {!bookingLinkUrl && <p className="text-xs text-gray-500 mt-2">No link set — the button won't appear on proposals until one is saved.</p>}
       </Card>
     </div>
   );
