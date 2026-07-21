@@ -115,9 +115,19 @@ model Signal {
   companyName   String?
   capturedAt    DateTime    @default(now())
 
+  // Lightweight hashing-based embedding of title+content, used for near-duplicate detection
+  // across recent signals (see EmbeddingService). Empty for signals predating this feature.
+  embedding     Float[]     @default([])
+  // Set when this signal was judged a near-duplicate of an earlier one (see WorkflowConfig.duplicateSimilarityThreshold)
+  // and therefore skipped analysis — points at the earliest matching signal, not necessarily the immediately preceding one.
+  duplicateOfId String?
+  duplicateOf   Signal?     @relation("SignalDuplicates", fields: [duplicateOfId], references: [id], onDelete: SetNull)
+  duplicates    Signal[]    @relation("SignalDuplicates")
+
   opportunity   Opportunity?
 
   @@index([researchRunId])
+  @@index([capturedAt])
   @@map("signals")
 }
 
@@ -266,6 +276,12 @@ model WorkflowConfig {
   generateServicePackages Boolean   @default(true)
   minScoreThreshold       Int       @default(0)
   allowedComplexity       String[]  @default(["low", "medium", "high"])
+  // Cosine-similarity cutoff (0-1) above which a new signal is treated as a near-duplicate of an
+  // earlier one (title+content embedding) rather than analyzed as a distinct signal. 0.6 default
+  // is empirically calibrated against the hashing-based embedding in text-embedding.ts: genuine
+  // duplicate stories (same story, different outlet/source) measured 0.6-0.9, unrelated stories
+  // measured under 0.3.
+  duplicateSimilarityThreshold Float @default(0.6)
   updatedAt               DateTime  @updatedAt
 
   @@map("workflow_configs")

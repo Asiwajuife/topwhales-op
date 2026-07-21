@@ -17,6 +17,7 @@ export default function SettingsPage() {
     generateServicePackages: true,
     minScoreThreshold: 0,
     allowedComplexity: [...COMPLEXITY_LEVELS],
+    duplicateSimilarityThreshold: 0.6,
   });
   const [savingWorkflow, setSavingWorkflow] = useState(false);
 
@@ -137,7 +138,7 @@ export default function SettingsPage() {
           <p className="text-xs text-gray-500 mt-1">Opportunities scoring below this are not created.</p>
         </div>
 
-        <div>
+        <div className="mb-4">
           <label className="block text-xs uppercase tracking-wide text-gray-500 mb-1.5">Allowed complexity</label>
           <div className="flex items-center gap-2">
             {COMPLEXITY_LEVELS.map((level) => (
@@ -155,6 +156,27 @@ export default function SettingsPage() {
               </button>
             ))}
           </div>
+        </div>
+
+        <div>
+          <label className="block text-xs uppercase tracking-wide text-gray-500 mb-1.5">
+            Duplicate signal similarity threshold ({workflow.duplicateSimilarityThreshold.toFixed(2)})
+          </label>
+          <input
+            type="number"
+            min={0}
+            max={1}
+            step={0.01}
+            value={workflow.duplicateSimilarityThreshold}
+            disabled={savingWorkflow}
+            onChange={(e) => saveWorkflow({ ...workflow, duplicateSimilarityThreshold: Number(e.target.value) })}
+            className={`w-24 rounded-md bg-gray-50 border border-gray-200 px-3 py-1.5 text-sm text-gray-900 ${FOCUS_RING}`}
+          />
+          <p className="text-xs text-gray-500 mt-1">
+            New signals whose title/content embedding is at least this similar (cosine, 0-1) to one gathered in the
+            last 30 days are treated as a duplicate of the earliest match instead of a new signal. Higher = stricter
+            (fewer false positives, more duplicates slip through); lower = looser.
+          </p>
         </div>
       </Card>
     </div>

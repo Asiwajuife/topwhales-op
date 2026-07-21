@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Put, UseGuards } from "@nestjs/common";
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, Max, Min } from "class-validator";
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, Max, Min } from "class-validator";
 import { PrismaService } from "@topwhales-op/core";
 import { JwtAuthGuard } from "@/auth/guards/jwt-auth.guard";
 import { CurrentUser, AuthUser } from "@/auth/decorators/current-user.decorator";
@@ -19,12 +19,18 @@ class UpdateWorkflowConfigDto {
   @ArrayMaxSize(3)
   @IsIn(COMPLEXITY_LEVELS, { each: true })
   allowedComplexity!: string[];
+
+  @IsNumber()
+  @Min(0)
+  @Max(1)
+  duplicateSimilarityThreshold!: number;
 }
 
 const DEFAULTS = {
   generateServicePackages: true,
   minScoreThreshold: 0,
   allowedComplexity: COMPLEXITY_LEVELS,
+  duplicateSimilarityThreshold: 0.6,
 };
 
 @UseGuards(JwtAuthGuard)

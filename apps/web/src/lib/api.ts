@@ -132,6 +132,7 @@ export interface WorkflowConfig {
   generateServicePackages: boolean;
   minScoreThreshold: number;
   allowedComplexity: string[];
+  duplicateSimilarityThreshold: number;
 }
 
 export interface AnalyticsSummary {
