@@ -63,10 +63,25 @@ export interface Signal {
   content: string;
 }
 
+export interface CompanyMaturityRubricEntry {
+  dimension: string;
+  maxPoints: number;
+  points: number;
+  rationale: string;
+}
+
+export interface CompanyProfile {
+  summary: string;
+  rubric: CompanyMaturityRubricEntry[];
+  signalsConsidered: number;
+  generatedAt: string;
+}
+
 export interface Company {
   id: string;
   name: string;
   domain: string | null;
+  profile: CompanyProfile | null;
   aiMaturityScore: number | null;
   lastAnalyzedAt: string | null;
   createdAt: string;

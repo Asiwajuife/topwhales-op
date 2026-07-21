@@ -6,6 +6,7 @@ import { OpportunityAnalystAgent } from "./agents/opportunity-analyst.agent";
 import { ScoringAgent } from "./agents/scoring.agent";
 import { ServiceGeneratorAgent } from "./agents/service-generator.agent";
 import { RoadmapGeneratorAgent } from "./agents/roadmap-generator.agent";
+import { CompanyMaturityAgent } from "./agents/company-maturity.agent";
 import { ResearchOrchestratorService } from "./research/research-orchestrator.service";
 
 /** Shared providers used by both the API server and the worker process. */
@@ -19,6 +20,7 @@ import { ResearchOrchestratorService } from "./research/research-orchestrator.se
     ScoringAgent,
     ServiceGeneratorAgent,
     RoadmapGeneratorAgent,
+    CompanyMaturityAgent,
     ResearchOrchestratorService,
   ],
   exports: [
@@ -29,6 +31,7 @@ import { ResearchOrchestratorService } from "./research/research-orchestrator.se
     ScoringAgent,
     ServiceGeneratorAgent,
     RoadmapGeneratorAgent,
+    CompanyMaturityAgent,
     ResearchOrchestratorService,
   ],
 })
