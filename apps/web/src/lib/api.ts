@@ -199,6 +199,12 @@ export const api = {
     getWorkflow: () => request<WorkflowConfig>("/settings/workflow"),
     updateWorkflow: (data: WorkflowConfig) =>
       request<WorkflowConfig>("/settings/workflow", { method: "PUT", body: JSON.stringify(data) }),
+    getOpportunityWebhook: () => request<{ opportunityWebhookUrl: string | null }>("/settings/opportunity-webhook"),
+    updateOpportunityWebhook: (opportunityWebhookUrl: string) =>
+      request<{ opportunityWebhookUrl: string | null }>("/settings/opportunity-webhook", {
+        method: "PUT",
+        body: JSON.stringify({ opportunityWebhookUrl }),
+      }),
   },
   roadmap: {
     get: (opportunityId: string) => request<LearningRoadmap | null>(`/opportunities/${opportunityId}/roadmap`),
