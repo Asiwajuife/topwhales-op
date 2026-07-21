@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, RotateCw } from "lucide-react";
-import { api, ResearchRunDetail, RunSignal, SignalOutcome } from "@/lib/api";
-import { Card, Skeleton, FOCUS_RING } from "@/components/ui";
+import { api, ClaudeCostSummary, ResearchRunDetail, RunSignal, SignalOutcome } from "@/lib/api";
+import { Card, Skeleton, FOCUS_RING, formatUsd } from "@/components/ui";
 import { StatusBadge } from "@/components/stat-card";
 
 const STAGE_ORDER: { agentName: string; label: string }[] = [
@@ -48,6 +48,7 @@ export default function ResearchRunDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [run, setRun] = useState<ResearchRunDetail | null>(null);
+  const [costs, setCosts] = useState<ClaudeCostSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -55,6 +56,7 @@ export default function ResearchRunDetailPage() {
       .getRun(id)
       .then((r) => (r ? setRun(r) : setError("Research run not found")))
       .catch((e) => setError(e.message));
+    api.research.getCosts().then(setCosts).catch(() => {});
   }, [id]);
 
   if (error) return <p className="p-8 text-sm text-red-600">{error}</p>;
@@ -92,6 +94,16 @@ export default function ResearchRunDetailPage() {
         <StatusBadge status={run.status} />
       </div>
 
+      <p className="text-xs text-gray-500 mt-3">
+        Claude cost this run: <span className="text-gray-800 font-medium">{formatUsd(run.totalCostUsd)}</span>
+        {" "}({run.totalInputTokens.toLocaleString()} in / {run.totalOutputTokens.toLocaleString()} out)
+        {costs && (
+          <>
+            {" · "}Workspace total to date: <span className="text-gray-800 font-medium">{formatUsd(costs.totalCostUsd)}</span>
+          </>
+        )}
+      </p>
+
       {run.error && (
         <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           <span className="font-medium">Run failed:</span> {run.error}
@@ -112,6 +124,12 @@ export default function ResearchRunDetailPage() {
                 {log?.summary && <p className="text-xs text-gray-500 mt-0.5">{log.summary}</p>}
                 {log?.error && <p className="text-xs text-red-600 mt-0.5">{log.error}</p>}
                 {!log && <p className="text-xs text-gray-400 mt-0.5">Not reached</p>}
+                {log && log.estimatedCostUsd != null && (
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    {(log.inputTokens ?? 0).toLocaleString()} in / {(log.outputTokens ?? 0).toLocaleString()} out ·{" "}
+                    {formatUsd(log.estimatedCostUsd)}
+                  </p>
+                )}
               </div>
               {log && <span className="text-xs text-gray-400 shrink-0">{formatDuration(log.startedAt, log.finishedAt)}</span>}
             </div>

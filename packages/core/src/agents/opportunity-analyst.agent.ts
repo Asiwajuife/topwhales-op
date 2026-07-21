@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { LlmClient } from "./clients/llm.client";
+import { LlmClient, LlmUsage } from "./clients/llm.client";
 import { RawSignal } from "./sources/types";
 
 export interface OpportunityAnalysis {
@@ -38,13 +38,14 @@ If isOpportunity is false, the other fields may be short placeholders.`;
 export class OpportunityAnalystAgent {
   constructor(private readonly llm: LlmClient) {}
 
-  async analyze(signal: RawSignal, onRetry?: () => void): Promise<OpportunityAnalysis> {
+  async analyze(signal: RawSignal, onRetry?: () => void, onUsage?: (usage: LlmUsage) => void): Promise<OpportunityAnalysis> {
     return this.llm.generateJson<OpportunityAnalysis>({
       system: SYSTEM_PROMPT,
       prompt: `Source: ${signal.source}\nURL: ${signal.url}\nTitle: ${signal.title}\nContent: ${signal.content.slice(0, 4000)}`,
       maxTokens: 1024,
       label: "OpportunityAnalystAgent.analyze",
       onRetry,
+      onUsage,
     });
   }
 }

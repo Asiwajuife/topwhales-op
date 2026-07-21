@@ -2,6 +2,13 @@ import { Injectable, Logger } from "@nestjs/common";
 import Anthropic from "@anthropic-ai/sdk";
 import { withRetry } from "../sources/retry";
 import { describeAnthropicError, getAnthropicRetryConfig, isRetryableAnthropicError } from "./anthropic-retry";
+import { estimateCostUsd } from "./anthropic-pricing";
+
+export interface LlmUsage {
+  inputTokens: number;
+  outputTokens: number;
+  estimatedCostUsd: number;
+}
 
 export interface LlmJsonOptions {
   system: string;
@@ -11,6 +18,8 @@ export interface LlmJsonOptions {
   label?: string;
   /** Called once per retry attempt, letting the caller track retry counts (e.g. per signal) without parsing logs. */
   onRetry?: () => void;
+  /** Called once per successful API response with token usage and its estimated cost. */
+  onUsage?: (usage: LlmUsage) => void;
 }
 
 @Injectable()
@@ -47,6 +56,14 @@ export class LlmClient {
       const reason = isRetryableAnthropicError(err) ? "retries exhausted" : "not retryable";
       this.logger.error(`[${label}] Claude call gave up (${reason}): ${describeAnthropicError(err)}`);
       throw err;
+    });
+
+    const inputTokens = response.usage?.input_tokens ?? 0;
+    const outputTokens = response.usage?.output_tokens ?? 0;
+    opts.onUsage?.({
+      inputTokens,
+      outputTokens,
+      estimatedCostUsd: estimateCostUsd(this.model, inputTokens, outputTokens),
     });
 
     const block = response.content.find((b) => b.type === "text");

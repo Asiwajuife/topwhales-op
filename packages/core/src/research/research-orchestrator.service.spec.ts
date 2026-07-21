@@ -256,4 +256,30 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
     // Scoring/ServiceGenerator were never attempted for this signal, so they're not failures.
     expect(agentLogFor("Scoring")).toMatchObject({ summary: "0 attempted, 0 failed", status: "COMPLETED" });
   });
+
+  it("accumulates Claude token usage and estimated cost per stage onto that stage's AgentLog", async () => {
+    prisma.workflowConfig.findUnique.mockResolvedValue({
+      generateServicePackages: true,
+      minScoreThreshold: 0,
+      allowedComplexity: ["low", "medium", "high"],
+    });
+    analyst.analyze.mockImplementation(async (_signal, _onRetry, onUsage) => {
+      onUsage?.({ inputTokens: 100, outputTokens: 50, estimatedCostUsd: 0.001 });
+      return makeAnalysis();
+    });
+    scorer.score.mockImplementation(async (_analysis, _onRetry, onUsage) => {
+      onUsage?.({ inputTokens: 40, outputTokens: 10, estimatedCostUsd: 0.0002 });
+      return makeScore(10);
+    });
+    serviceGenerator.generate.mockImplementation(async (_analysis, _onRetry, onUsage) => {
+      onUsage?.({ inputTokens: 200, outputTokens: 300, estimatedCostUsd: 0.005 });
+      return { name: "Onboarding Autopilot" } as never;
+    });
+
+    await orchestrator.runResearch("workspace-1", "MANUAL");
+
+    expect(agentLogFor("OpportunityAnalyst")).toMatchObject({ inputTokens: 100, outputTokens: 50, estimatedCostUsd: 0.001 });
+    expect(agentLogFor("Scoring")).toMatchObject({ inputTokens: 40, outputTokens: 10, estimatedCostUsd: 0.0002 });
+    expect(agentLogFor("ServiceGenerator")).toMatchObject({ inputTokens: 200, outputTokens: 300, estimatedCostUsd: 0.005 });
+  });
 });

@@ -4,6 +4,7 @@ import { SignalCollectorAgent } from "../agents/signal-collector.agent";
 import { OpportunityAnalystAgent } from "../agents/opportunity-analyst.agent";
 import { ScoringAgent } from "../agents/scoring.agent";
 import { ServiceGeneratorAgent, ServicePackageResult } from "../agents/service-generator.agent";
+import { LlmUsage } from "../agents/clients/llm.client";
 import { RunTrigger, SignalOutcome } from "@prisma/client";
 
 type StageFailureOutcome = "ANALYSIS_FAILED" | "SCORING_FAILED" | "PACKAGING_FAILED";
@@ -21,6 +22,22 @@ class SignalStageError extends Error {
 interface StageCounters {
   attempted: number;
   failed: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedCostUsd: number;
+}
+
+function newStageCounters(): StageCounters {
+  return { attempted: 0, failed: 0, inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 };
+}
+
+/** Accumulates every Claude call's usage for a stage, so its AgentLog reflects the run's total spend for that stage. */
+function accumulateUsage(counters: StageCounters) {
+  return (usage: LlmUsage) => {
+    counters.inputTokens += usage.inputTokens;
+    counters.outputTokens += usage.outputTokens;
+    counters.estimatedCostUsd += usage.estimatedCostUsd;
+  };
 }
 
 @Injectable()
@@ -62,9 +79,12 @@ export class ResearchOrchestratorService {
       }
 
       const stageStartedAt = new Date();
-      const analysisStage: StageCounters = { attempted: 0, failed: 0 };
-      const scoringStage: StageCounters = { attempted: 0, failed: 0 };
-      const packagingStage: StageCounters = { attempted: 0, failed: 0 };
+      const analysisStage: StageCounters = newStageCounters();
+      const scoringStage: StageCounters = newStageCounters();
+      const packagingStage: StageCounters = newStageCounters();
+      const onAnalysisUsage = accumulateUsage(analysisStage);
+      const onScoringUsage = accumulateUsage(scoringStage);
+      const onPackagingUsage = accumulateUsage(packagingStage);
 
       let createdCount = 0;
       for (const raw of rawSignals) {
@@ -79,7 +99,7 @@ export class ResearchOrchestratorService {
 
         try {
           analysisStage.attempted++;
-          const analysis = await this.stage("ANALYSIS_FAILED", () => this.analyst.analyze(raw, onRetry));
+          const analysis = await this.stage("ANALYSIS_FAILED", () => this.analyst.analyze(raw, onRetry, onAnalysisUsage));
 
           if (!analysis.isOpportunity) {
             await this.recordOutcome(signal.id, "NOT_AN_OPPORTUNITY", null, retryCount);
@@ -87,7 +107,7 @@ export class ResearchOrchestratorService {
           }
 
           scoringStage.attempted++;
-          const score = await this.stage("SCORING_FAILED", () => this.scorer.score(analysis, onRetry));
+          const score = await this.stage("SCORING_FAILED", () => this.scorer.score(analysis, onRetry, onScoringUsage));
 
           if (score.totalScore < minScoreThreshold || !allowedComplexity.includes(analysis.complexity)) {
             const reason =
@@ -102,7 +122,9 @@ export class ResearchOrchestratorService {
           let servicePackage: ServicePackageResult | null = null;
           if (generateServicePackages) {
             packagingStage.attempted++;
-            servicePackage = await this.stage("PACKAGING_FAILED", () => this.serviceGenerator.generate(analysis, onRetry));
+            servicePackage = await this.stage("PACKAGING_FAILED", () =>
+              this.serviceGenerator.generate(analysis, onRetry, onPackagingUsage),
+            );
           }
 
           await this.prisma.opportunity.create({
@@ -190,6 +212,9 @@ export class ResearchOrchestratorService {
         summary,
         startedAt,
         finishedAt,
+        inputTokens: counters.inputTokens,
+        outputTokens: counters.outputTokens,
+        estimatedCostUsd: counters.estimatedCostUsd,
       },
     });
   }

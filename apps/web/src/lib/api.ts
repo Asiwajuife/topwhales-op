@@ -169,6 +169,9 @@ export interface AgentLog {
   error: string | null;
   startedAt: string;
   finishedAt: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  estimatedCostUsd: number | null;
 }
 
 export type SignalOutcome =
@@ -198,6 +201,15 @@ export interface RunSignal {
 export interface ResearchRunDetail extends ResearchRun {
   agentLogs: AgentLog[];
   signals: RunSignal[];
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalCostUsd: number;
+}
+
+export interface ClaudeCostSummary {
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalCostUsd: number;
 }
 
 export const api = {
@@ -212,6 +224,7 @@ export const api = {
     listRuns: () => request<ResearchRun[]>("/research/runs"),
     getRun: (id: string) => request<ResearchRunDetail>(`/research/runs/${id}`),
     deleteRun: (id: string) => request<{ message: string }>(`/research/runs/${id}`, { method: "DELETE" }),
+    getCosts: () => request<ClaudeCostSummary>("/research/costs"),
   },
   opportunities: {
     list: (status?: string) => request<Opportunity[]>(`/opportunities${status ? `?status=${status}` : ""}`),

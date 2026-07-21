@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { LlmClient } from "./clients/llm.client";
+import { LlmClient, LlmUsage } from "./clients/llm.client";
 import { OpportunityAnalysis } from "./opportunity-analyst.agent";
 
 export interface ServicePackageResult {
@@ -30,13 +30,18 @@ The pricing should include both a one-time build fee range and a monthly retaine
 export class ServiceGeneratorAgent {
   constructor(private readonly llm: LlmClient) {}
 
-  async generate(analysis: OpportunityAnalysis, onRetry?: () => void): Promise<ServicePackageResult> {
+  async generate(
+    analysis: OpportunityAnalysis,
+    onRetry?: () => void,
+    onUsage?: (usage: LlmUsage) => void,
+  ): Promise<ServicePackageResult> {
     return this.llm.generateJson<ServicePackageResult>({
       system: SYSTEM_PROMPT,
       prompt: JSON.stringify(analysis),
       maxTokens: 1024,
       label: "ServiceGeneratorAgent.generate",
       onRetry,
+      onUsage,
     });
   }
 }

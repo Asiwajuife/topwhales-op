@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { LlmClient } from "./clients/llm.client";
+import { LlmClient, LlmUsage } from "./clients/llm.client";
 import { OpportunityAnalysis } from "./opportunity-analyst.agent";
 
 export interface OpportunityScoreResult {
@@ -41,13 +41,18 @@ Respond with ONLY a JSON object:
 export class ScoringAgent {
   constructor(private readonly llm: LlmClient) {}
 
-  async score(analysis: OpportunityAnalysis, onRetry?: () => void): Promise<OpportunityScoreResult> {
+  async score(
+    analysis: OpportunityAnalysis,
+    onRetry?: () => void,
+    onUsage?: (usage: LlmUsage) => void,
+  ): Promise<OpportunityScoreResult> {
     const dims = await this.llm.generateJson<Omit<OpportunityScoreResult, "totalScore">>({
       system: SYSTEM_PROMPT,
       prompt: JSON.stringify(analysis),
       maxTokens: 512,
       label: "ScoringAgent.score",
       onRetry,
+      onUsage,
     });
 
     const totalScore = Object.values(dims).reduce((sum, v) => sum + v, 0);
