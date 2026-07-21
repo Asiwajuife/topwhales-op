@@ -34,3 +34,10 @@ export function Skeleton({ className = "" }: { className?: string }) {
 
 export const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white";
+
+/** Formats a USD amount for display, using more decimal places for sub-cent Claude call costs. */
+export function formatUsd(amount: number): string {
+  if (amount === 0) return "$0.00";
+  if (amount >= 0.01) return `$${amount.toFixed(2)}`;
+  return `$${amount.toFixed(4)}`;
+}

@@ -31,10 +31,30 @@ export class ResearchController {
 
   @Get("runs/:id")
   async getRun(@Param("id") id: string, @CurrentUser() user: AuthUser) {
-    return this.prisma.researchRun.findFirst({
+    const run = await this.prisma.researchRun.findFirst({
       where: { id, workspaceId: user.workspaceId },
       include: { agentLogs: true, signals: { include: { opportunity: true } } },
     });
+    if (!run) return null;
+
+    const totalInputTokens = run.agentLogs.reduce((sum, log) => sum + (log.inputTokens ?? 0), 0);
+    const totalOutputTokens = run.agentLogs.reduce((sum, log) => sum + (log.outputTokens ?? 0), 0);
+    const totalCostUsd = run.agentLogs.reduce((sum, log) => sum + (log.estimatedCostUsd ?? 0), 0);
+
+    return { ...run, totalInputTokens, totalOutputTokens, totalCostUsd };
+  }
+
+  @Get("costs")
+  async getCosts(@CurrentUser() user: AuthUser) {
+    const totals = await this.prisma.agentLog.aggregate({
+      where: { researchRun: { workspaceId: user.workspaceId } },
+      _sum: { inputTokens: true, outputTokens: true, estimatedCostUsd: true },
+    });
+    return {
+      totalInputTokens: totals._sum.inputTokens ?? 0,
+      totalOutputTokens: totals._sum.outputTokens ?? 0,
+      totalCostUsd: totals._sum.estimatedCostUsd ?? 0,
+    };
   }
 
   @Delete("runs/:id")

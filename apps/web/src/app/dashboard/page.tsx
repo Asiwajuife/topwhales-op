@@ -2,22 +2,28 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { api, Opportunity, ResearchRun } from "@/lib/api";
-import { Play, TrendingUp, Radar, Clock, Trash2 } from "lucide-react";
-import { Card, Skeleton, FOCUS_RING } from "@/components/ui";
+import { api, ClaudeCostSummary, Opportunity, ResearchRun } from "@/lib/api";
+import { Play, TrendingUp, Radar, Clock, DollarSign, Trash2 } from "lucide-react";
+import { Card, Skeleton, FOCUS_RING, formatUsd } from "@/components/ui";
 import { StatCard, StatusBadge } from "@/components/stat-card";
 
 export default function ExecutiveDashboard() {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [runs, setRuns] = useState<ResearchRun[]>([]);
+  const [costs, setCosts] = useState<ClaudeCostSummary | null>(null);
   const [running, setRunning] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   async function load() {
-    const [opps, runList] = await Promise.all([api.opportunities.list(), api.research.listRuns()]);
+    const [opps, runList, costSummary] = await Promise.all([
+      api.opportunities.list(),
+      api.research.listRuns(),
+      api.research.getCosts(),
+    ]);
     setOpportunities(opps);
     setRuns(runList);
+    setCosts(costSummary);
   }
 
   useEffect(() => {
@@ -74,9 +80,10 @@ export default function ExecutiveDashboard() {
 
       {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
 
-      <div className="grid grid-cols-3 gap-4 mb-8">
+      <div className="grid grid-cols-4 gap-4 mb-8">
         {loading ? (
           <>
+            <Skeleton className="h-[104px]" />
             <Skeleton className="h-[104px]" />
             <Skeleton className="h-[104px]" />
             <Skeleton className="h-[104px]" />
@@ -86,6 +93,7 @@ export default function ExecutiveDashboard() {
             <StatCard hero icon={Radar} label="New opportunities this week" value={newThisWeek} />
             <StatCard icon={TrendingUp} label="Top opportunity score" value={`${topScore}/100`} />
             <StatCard icon={Clock} label="Last run status" value={lastRun ? lastRun.status : "No runs yet"} />
+            <StatCard icon={DollarSign} label="Claude spend (workspace total)" value={formatUsd(costs?.totalCostUsd ?? 0)} />
           </>
         )}
       </div>

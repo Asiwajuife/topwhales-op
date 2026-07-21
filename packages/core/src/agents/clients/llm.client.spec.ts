@@ -10,8 +10,8 @@ function makeApiError<T extends APIError>(
   return new Ctor(status, {}, message, undefined);
 }
 
-function mockTextResponse(json: unknown) {
-  return { content: [{ type: "text", text: JSON.stringify(json) }] } as Anthropic.Message;
+function mockTextResponse(json: unknown, usage?: { input_tokens: number; output_tokens: number }) {
+  return { content: [{ type: "text", text: JSON.stringify(json) }], usage } as Anthropic.Message;
 }
 
 const ENV_KEYS = ["ANTHROPIC_MAX_ATTEMPTS", "ANTHROPIC_RETRY_BASE_DELAY_MS", "ANTHROPIC_RETRY_MAX_DELAY_MS"] as const;
@@ -154,5 +154,40 @@ describe("LlmClient.generateJson", () => {
 
     await expect(llm.generateJson({ system: "s", prompt: "p" })).rejects.toThrow("LLM did not return valid JSON");
     expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls onUsage with token counts and an estimated cost after a successful response", async () => {
+    create.mockResolvedValue(mockTextResponse({ ok: true }, { input_tokens: 1000, output_tokens: 500 }));
+    const onUsage = jest.fn();
+
+    await llm.generateJson({ system: "s", prompt: "p", onUsage });
+
+    // Default model (claude-sonnet-5) is priced at $2/$10 per million input/output tokens through 2026-08-31.
+    expect(onUsage).toHaveBeenCalledWith({
+      inputTokens: 1000,
+      outputTokens: 500,
+      estimatedCostUsd: (1000 / 1_000_000) * 2 + (500 / 1_000_000) * 10,
+    });
+  });
+
+  it("still calls onUsage even when the response isn't parseable JSON, since the call was still billed", async () => {
+    create.mockResolvedValue({
+      content: [{ type: "text", text: "not json at all" }],
+      usage: { input_tokens: 10, output_tokens: 5 },
+    });
+    const onUsage = jest.fn();
+
+    await expect(llm.generateJson({ system: "s", prompt: "p", onUsage })).rejects.toThrow();
+
+    expect(onUsage).toHaveBeenCalledWith(expect.objectContaining({ inputTokens: 10, outputTokens: 5 }));
+  });
+
+  it("defaults token counts to 0 when the response has no usage field", async () => {
+    create.mockResolvedValue(mockTextResponse({ ok: true }));
+    const onUsage = jest.fn();
+
+    await llm.generateJson({ system: "s", prompt: "p", onUsage });
+
+    expect(onUsage).toHaveBeenCalledWith({ inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 });
   });
 });

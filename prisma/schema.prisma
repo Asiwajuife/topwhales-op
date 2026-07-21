@@ -100,6 +100,11 @@ model AgentLog {
   startedAt     DateTime    @default(now())
   finishedAt    DateTime?
 
+  // Claude usage for this stage's calls (null for stages that don't call an LLM, e.g. SignalCollector).
+  inputTokens      Int?
+  outputTokens     Int?
+  estimatedCostUsd Float?
+
   @@map("agent_logs")
 }
 
