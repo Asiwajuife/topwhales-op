@@ -6,5 +6,6 @@ export * from "./agents/opportunity-analyst.agent";
 export * from "./agents/scoring.agent";
 export * from "./agents/service-generator.agent";
 export * from "./agents/roadmap-generator.agent";
+export * from "./agents/company-maturity.agent";
 export * from "./agents/sources/types";
 export * from "./research/research-orchestrator.service";

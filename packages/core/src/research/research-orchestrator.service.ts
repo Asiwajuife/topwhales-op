@@ -4,7 +4,9 @@ import { SignalCollectorAgent } from "../agents/signal-collector.agent";
 import { OpportunityAnalystAgent } from "../agents/opportunity-analyst.agent";
 import { ScoringAgent } from "../agents/scoring.agent";
 import { ServiceGeneratorAgent } from "../agents/service-generator.agent";
-import { RunTrigger } from "@prisma/client";
+import { CompanyMaturityAgent } from "../agents/company-maturity.agent";
+import { RawSignal } from "../agents/sources/types";
+import { Prisma, RunTrigger } from "@prisma/client";
 
 @Injectable()
 export class ResearchOrchestratorService {
@@ -16,6 +18,7 @@ export class ResearchOrchestratorService {
     private readonly analyst: OpportunityAnalystAgent,
     private readonly scorer: ScoringAgent,
     private readonly serviceGenerator: ServiceGeneratorAgent,
+    private readonly maturityAgent: CompanyMaturityAgent,
   ) {}
 
   /** Runs the full pipeline: collect -> analyze -> score -> package. Used by both scheduled and on-demand triggers. */
@@ -42,6 +45,8 @@ export class ResearchOrchestratorService {
         company = existing
           ? await this.prisma.company.update({ where: { id: existing.id }, data: { lastAnalyzedAt: new Date() } })
           : await this.prisma.company.create({ data: { workspaceId, name: targetCompany, lastAnalyzedAt: new Date() } });
+
+        await this.assessCompanyMaturity(company.id, targetCompany, rawSignals);
       }
 
       let createdCount = 0;
@@ -100,6 +105,44 @@ export class ResearchOrchestratorService {
     }
 
     return run.id;
+  }
+
+  /** Synthesizes an AI-maturity profile from the signals gathered for this company. Never throws — a failed
+   *  assessment shouldn't fail the whole research run, since opportunity discovery already succeeded by this point. */
+  private async assessCompanyMaturity(companyId: string, companyName: string, signals: RawSignal[]): Promise<void> {
+    if (signals.length === 0) {
+      await this.prisma.company.update({
+        where: { id: companyId },
+        data: {
+          profile: {
+            summary: "No public signals were found for this company, so AI maturity could not be assessed.",
+            rubric: [],
+            signalsConsidered: 0,
+            generatedAt: new Date().toISOString(),
+          } as unknown as Prisma.InputJsonValue,
+          aiMaturityScore: null,
+        },
+      });
+      return;
+    }
+
+    try {
+      const result = await this.maturityAgent.assess(companyName, signals);
+      await this.prisma.company.update({
+        where: { id: companyId },
+        data: {
+          profile: {
+            summary: result.summary,
+            rubric: result.rubric,
+            signalsConsidered: signals.length,
+            generatedAt: new Date().toISOString(),
+          } as unknown as Prisma.InputJsonValue,
+          aiMaturityScore: result.score,
+        },
+      });
+    } catch (err) {
+      this.logger.warn(`Company maturity assessment failed for ${companyName}: ${(err as Error).message}`);
+    }
   }
 
   private async logStage<T>(runId: string, agentName: string, fn: () => Promise<T>): Promise<T> {

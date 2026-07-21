@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { api, Company, Opportunity } from "@/lib/api";
 import { ScorePill } from "@/components/score-pill";
-import { CardLink, Skeleton } from "@/components/ui";
+import { Card, CardLink, Skeleton } from "@/components/ui";
 
 export default function CompanyDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -40,6 +40,37 @@ export default function CompanyDetailPage() {
       <p className="text-xs text-gray-500 mb-8">
         {company.lastAnalyzedAt ? `Last analyzed ${new Date(company.lastAnalyzedAt).toLocaleString()}` : "Analysis pending"}
       </p>
+
+      <h2 className="text-sm font-medium text-gray-700 mb-3">AI maturity</h2>
+      {company.profile ? (
+        <Card className="p-5 mb-8">
+          <div className="flex items-start justify-between gap-4 mb-3">
+            <p className="text-sm text-gray-700 flex-1">{company.profile.summary}</p>
+            {company.aiMaturityScore != null && <ScorePill score={company.aiMaturityScore} />}
+          </div>
+          {company.profile.rubric.length > 0 && (
+            <div className="grid gap-2 mt-4">
+              {company.profile.rubric.map((r) => (
+                <div key={r.dimension} className="flex items-start justify-between gap-4 bg-gray-50 border border-gray-200 rounded-md px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-gray-800">{r.dimension}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">{r.rationale}</p>
+                  </div>
+                  <span className="text-xs text-gray-700 font-medium tabular-nums shrink-0">
+                    {r.points}/{r.maxPoints}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-gray-400 mt-3">
+            Based on {company.profile.signalsConsidered} signal{company.profile.signalsConsidered === 1 ? "" : "s"} ·{" "}
+            {new Date(company.profile.generatedAt).toLocaleString()}
+          </p>
+        </Card>
+      ) : (
+        <p className="text-sm text-gray-500 mb-8">No AI maturity assessment yet — analysis may still be running.</p>
+      )}
 
       <h2 className="text-sm font-medium text-gray-700 mb-3">Discovered opportunities</h2>
       <div className="grid gap-3">

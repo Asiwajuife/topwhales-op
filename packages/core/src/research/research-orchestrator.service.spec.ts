@@ -4,6 +4,7 @@ import { SignalCollectorAgent } from "../agents/signal-collector.agent";
 import { OpportunityAnalystAgent, OpportunityAnalysis } from "../agents/opportunity-analyst.agent";
 import { ScoringAgent, OpportunityScoreResult } from "../agents/scoring.agent";
 import { ServiceGeneratorAgent } from "../agents/service-generator.agent";
+import { CompanyMaturityAgent, CompanyMaturityResult } from "../agents/company-maturity.agent";
 import { RawSignal } from "../agents/sources/types";
 
 const RAW_SIGNAL: RawSignal = {
@@ -51,11 +52,13 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
     agentLog: { create: jest.Mock; update: jest.Mock };
     signal: { create: jest.Mock };
     opportunity: { create: jest.Mock };
+    company: { findFirst: jest.Mock; update: jest.Mock; create: jest.Mock };
   };
-  let signalCollector: jest.Mocked<Pick<SignalCollectorAgent, "collectMarketSignals">>;
+  let signalCollector: jest.Mocked<Pick<SignalCollectorAgent, "collectMarketSignals" | "collectCompanySignals">>;
   let analyst: jest.Mocked<Pick<OpportunityAnalystAgent, "analyze">>;
   let scorer: jest.Mocked<Pick<ScoringAgent, "score">>;
   let serviceGenerator: jest.Mocked<Pick<ServiceGeneratorAgent, "generate">>;
+  let maturityAgent: jest.Mocked<Pick<CompanyMaturityAgent, "assess">>;
   let orchestrator: ResearchOrchestratorService;
 
   beforeEach(() => {
@@ -71,11 +74,20 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
       },
       signal: { create: jest.fn().mockResolvedValue({ id: "signal-1" }) },
       opportunity: { create: jest.fn().mockResolvedValue({ id: "opportunity-1" }) },
+      company: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: "company-1" }),
+        update: jest.fn().mockResolvedValue({ id: "company-1" }),
+      },
     };
-    signalCollector = { collectMarketSignals: jest.fn().mockResolvedValue([RAW_SIGNAL]) };
+    signalCollector = {
+      collectMarketSignals: jest.fn().mockResolvedValue([RAW_SIGNAL]),
+      collectCompanySignals: jest.fn().mockResolvedValue([RAW_SIGNAL]),
+    };
     analyst = { analyze: jest.fn() };
     scorer = { score: jest.fn() };
     serviceGenerator = { generate: jest.fn().mockResolvedValue({ name: "Onboarding Autopilot" }) };
+    maturityAgent = { assess: jest.fn() };
 
     orchestrator = new ResearchOrchestratorService(
       prisma as unknown as PrismaService,
@@ -83,6 +95,7 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
       analyst as unknown as OpportunityAnalystAgent,
       scorer as unknown as ScoringAgent,
       serviceGenerator as unknown as ServiceGeneratorAgent,
+      maturityAgent as unknown as CompanyMaturityAgent,
     );
   });
 
@@ -144,5 +157,115 @@ describe("ResearchOrchestratorService — workflow filtering", () => {
     expect(prisma.opportunity.create).toHaveBeenCalledTimes(1);
     const createArgs = prisma.opportunity.create.mock.calls[0][0];
     expect(createArgs.data.score.create.totalScore).toBe(10);
+  });
+});
+
+describe("ResearchOrchestratorService — company AI-maturity assessment", () => {
+  let prisma: {
+    researchRun: { create: jest.Mock; update: jest.Mock };
+    workflowConfig: { findUnique: jest.Mock };
+    agentLog: { create: jest.Mock; update: jest.Mock };
+    signal: { create: jest.Mock };
+    opportunity: { create: jest.Mock };
+    company: { findFirst: jest.Mock; update: jest.Mock; create: jest.Mock };
+  };
+  let signalCollector: jest.Mocked<Pick<SignalCollectorAgent, "collectMarketSignals" | "collectCompanySignals">>;
+  let analyst: jest.Mocked<Pick<OpportunityAnalystAgent, "analyze">>;
+  let scorer: jest.Mocked<Pick<ScoringAgent, "score">>;
+  let serviceGenerator: jest.Mocked<Pick<ServiceGeneratorAgent, "generate">>;
+  let maturityAgent: jest.Mocked<Pick<CompanyMaturityAgent, "assess">>;
+  let orchestrator: ResearchOrchestratorService;
+
+  function makeMaturityResult(score: number): CompanyMaturityResult {
+    return {
+      summary: "Acme actively builds internal ML tooling and is hiring aggressively for it.",
+      rubric: [
+        { dimension: "AI & automation adoption evidence", maxPoints: 20, points: 16, rationale: "Uses an internal ML pipeline." },
+        { dimension: "Technical talent signals", maxPoints: 20, points: 14, rationale: "Multiple ML engineer job posts." },
+        { dimension: "Public engineering footprint", maxPoints: 20, points: 10, rationale: "Some GitHub activity." },
+        { dimension: "Operational modernity vs. manual-process pain", maxPoints: 20, points: 12, rationale: "Mixed signals." },
+        { dimension: "Growth & resourcing for tech investment", maxPoints: 20, points: score - 52, rationale: "Recent funding round." },
+      ],
+      score,
+    };
+  }
+
+  beforeEach(() => {
+    prisma = {
+      researchRun: {
+        create: jest.fn().mockResolvedValue({ id: "run-1" }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      workflowConfig: { findUnique: jest.fn().mockResolvedValue(null) },
+      agentLog: {
+        create: jest.fn().mockResolvedValue({ id: "log-1" }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      signal: { create: jest.fn().mockResolvedValue({ id: "signal-1" }) },
+      opportunity: { create: jest.fn().mockResolvedValue({ id: "opportunity-1" }) },
+      company: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: "company-1" }),
+        update: jest.fn().mockResolvedValue({ id: "company-1" }),
+      },
+    };
+    signalCollector = {
+      collectMarketSignals: jest.fn().mockResolvedValue([]),
+      collectCompanySignals: jest.fn().mockResolvedValue([RAW_SIGNAL]),
+    };
+    analyst = { analyze: jest.fn().mockResolvedValue({ ...makeAnalysis(), isOpportunity: false }) };
+    scorer = { score: jest.fn() };
+    serviceGenerator = { generate: jest.fn() };
+    maturityAgent = { assess: jest.fn() };
+
+    orchestrator = new ResearchOrchestratorService(
+      prisma as unknown as PrismaService,
+      signalCollector as unknown as SignalCollectorAgent,
+      analyst as unknown as OpportunityAnalystAgent,
+      scorer as unknown as ScoringAgent,
+      serviceGenerator as unknown as ServiceGeneratorAgent,
+      maturityAgent as unknown as CompanyMaturityAgent,
+    );
+  });
+
+  it("assesses AI maturity from the company's gathered signals and stores the score + rubric profile", async () => {
+    maturityAgent.assess.mockResolvedValue(makeMaturityResult(65));
+
+    await orchestrator.runResearch("workspace-1", "COMPANY_ANALYSIS", "Acme Inc");
+
+    expect(maturityAgent.assess).toHaveBeenCalledWith("Acme Inc", [RAW_SIGNAL]);
+    const updateCalls = prisma.company.update.mock.calls.map((call) => call[0]);
+    const maturityUpdate = updateCalls.find((c) => c.data.aiMaturityScore !== undefined);
+    expect(maturityUpdate).toMatchObject({
+      where: { id: "company-1" },
+      data: {
+        aiMaturityScore: 65,
+        profile: {
+          summary: makeMaturityResult(65).summary,
+          signalsConsidered: 1,
+        },
+      },
+    });
+    expect(maturityUpdate.data.profile.rubric).toHaveLength(5);
+  });
+
+  it("skips the Claude call and stores a null score when no signals were gathered for the company", async () => {
+    signalCollector.collectCompanySignals.mockResolvedValue([]);
+
+    await orchestrator.runResearch("workspace-1", "COMPANY_ANALYSIS", "Ghost Corp");
+
+    expect(maturityAgent.assess).not.toHaveBeenCalled();
+    const updateCalls = prisma.company.update.mock.calls.map((call) => call[0]);
+    const maturityUpdate = updateCalls.find((c) => c.data.aiMaturityScore !== undefined);
+    expect(maturityUpdate).toMatchObject({ where: { id: "company-1" }, data: { aiMaturityScore: null } });
+  });
+
+  it("does not fail the research run when the maturity assessment itself throws", async () => {
+    maturityAgent.assess.mockRejectedValue(new Error("Claude blew up"));
+
+    await expect(orchestrator.runResearch("workspace-1", "COMPANY_ANALYSIS", "Acme Inc")).resolves.toBe("run-1");
+    expect(prisma.researchRun.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: "COMPLETED" }) }),
+    );
   });
 });
