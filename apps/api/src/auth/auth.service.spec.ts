@@ -8,7 +8,7 @@ describe("AuthService", () => {
   let prisma: {
     user: { findUnique: jest.Mock; create: jest.Mock; update: jest.Mock };
     workspace: { create: jest.Mock };
-    workspaceInvite: { findUnique: jest.Mock; update: jest.Mock };
+    workspaceInvite: { findUnique: jest.Mock; findFirst: jest.Mock; update: jest.Mock };
     researchSchedule: { create: jest.Mock };
   };
   let jwt: JwtService;
@@ -19,7 +19,7 @@ describe("AuthService", () => {
     prisma = {
       user: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
       workspace: { create: jest.fn() },
-      workspaceInvite: { findUnique: jest.fn(), update: jest.fn() },
+      workspaceInvite: { findUnique: jest.fn(), findFirst: jest.fn().mockResolvedValue(null), update: jest.fn() },
       researchSchedule: { create: jest.fn() },
     };
     jwt = new JwtService({ secret: "test-secret" });
@@ -65,6 +65,15 @@ describe("AuthService", () => {
         ConflictException,
       );
       expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
+    it("rejects registering directly when the email has a pending workspace invite, instead of silently creating an unrelated workspace", async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.workspaceInvite.findFirst.mockResolvedValue({ id: "invite-1", email: "invited@example.com", status: "PENDING" });
+
+      await expect(authService.register("invited@example.com", "supersecret1", "Someone")).rejects.toThrow(ConflictException);
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(prisma.workspace.create).not.toHaveBeenCalled();
     });
   });
 

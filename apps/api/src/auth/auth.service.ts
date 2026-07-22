@@ -25,6 +25,14 @@ export class AuthService {
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) throw new ConflictException("Email already registered");
 
+    // Without this check, someone with a pending invite could bypass it by registering directly,
+    // ending up as the OWNER of a brand-new unrelated workspace instead of joining the one they
+    // were actually invited to.
+    const pendingInvite = await this.prisma.workspaceInvite.findFirst({ where: { email, status: "PENDING" } });
+    if (pendingInvite) {
+      throw new ConflictException("You've been invited to join a workspace — please use the invite link in your email instead");
+    }
+
     const passwordHash = await bcrypt.hash(password, 10);
     const user = await this.prisma.user.create({ data: { email, passwordHash, name } });
     const workspace = await this.prisma.workspace.create({
