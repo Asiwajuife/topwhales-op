@@ -161,6 +161,22 @@ export interface ResearchRun {
   _count?: { signals: number };
 }
 
+export interface WorkspaceMember {
+  userId: string;
+  name: string;
+  email: string;
+  role: "OWNER" | "MEMBER";
+  joinedAt: string;
+  isYou: boolean;
+}
+
+export interface WorkspaceInvite {
+  id: string;
+  email: string;
+  status: "PENDING" | "ACCEPTED" | "REVOKED";
+  createdAt: string;
+}
+
 export const api = {
   auth: {
     register: (data: { name: string; email: string; password: string }) =>
@@ -171,6 +187,15 @@ export const api = {
       request<{ message: string }>("/auth/request-password-reset", { method: "POST", body: JSON.stringify({ email }) }),
     resetPassword: (token: string, newPassword: string) =>
       request<{ message: string }>("/auth/reset-password", { method: "POST", body: JSON.stringify({ token, newPassword }) }),
+    acceptInvite: (data: { token: string; name: string; password: string }) =>
+      request<{ accessToken: string }>("/auth/accept-invite", { method: "POST", body: JSON.stringify(data) }),
+  },
+  workspace: {
+    listMembers: () => request<WorkspaceMember[]>("/workspace/members"),
+    removeMember: (userId: string) => request<{ message: string }>(`/workspace/members/${userId}`, { method: "DELETE" }),
+    listInvites: () => request<WorkspaceInvite[]>("/workspace/invites"),
+    invite: (email: string) =>
+      request<{ message: string; inviteId: string }>("/workspace/invites", { method: "POST", body: JSON.stringify({ email }) }),
   },
   research: {
     run: () => request<{ message: string }>("/research/run", { method: "POST" }),

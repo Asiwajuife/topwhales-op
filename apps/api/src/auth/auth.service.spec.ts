@@ -1,4 +1,4 @@
-import { ConflictException, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ConflictException, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcryptjs";
 import { PrismaService, MailClient } from "@topwhales-op/core";
@@ -8,6 +8,7 @@ describe("AuthService", () => {
   let prisma: {
     user: { findUnique: jest.Mock; create: jest.Mock; update: jest.Mock };
     workspace: { create: jest.Mock };
+    workspaceInvite: { findUnique: jest.Mock; update: jest.Mock };
     researchSchedule: { create: jest.Mock };
   };
   let jwt: JwtService;
@@ -18,6 +19,7 @@ describe("AuthService", () => {
     prisma = {
       user: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
       workspace: { create: jest.fn() },
+      workspaceInvite: { findUnique: jest.fn(), update: jest.fn() },
       researchSchedule: { create: jest.fn() },
     };
     jwt = new JwtService({ secret: "test-secret" });
@@ -44,7 +46,7 @@ describe("AuthService", () => {
       expect(payload.email).toBe("new@example.com");
 
       expect(prisma.workspace.create).toHaveBeenCalledWith({
-        data: { name: "New User's Workspace", ownerId: "user-1" },
+        data: { name: "New User's Workspace", memberships: { create: { userId: "user-1", role: "OWNER" } } },
       });
       expect(prisma.researchSchedule.create).toHaveBeenCalledWith({
         data: { workspaceId: "workspace-1", cadence: "WEEKLY", enabled: true },
@@ -73,7 +75,7 @@ describe("AuthService", () => {
         id: "user-1",
         email: "valid@example.com",
         passwordHash,
-        workspace: { id: "workspace-1" },
+        membership: { workspaceId: "workspace-1" },
       });
 
       const result = await authService.login("valid@example.com", "correct-password");
@@ -96,10 +98,22 @@ describe("AuthService", () => {
         id: "user-1",
         email: "valid@example.com",
         passwordHash,
-        workspace: { id: "workspace-1" },
+        membership: { workspaceId: "workspace-1" },
       });
 
       await expect(authService.login("valid@example.com", "wrong-password")).rejects.toThrow(UnauthorizedException);
+    });
+
+    it("rejects (rather than crashing) when the user's membership has been removed", async () => {
+      const passwordHash = await bcrypt.hash("correct-password", 10);
+      prisma.user.findUnique.mockResolvedValue({
+        id: "user-1",
+        email: "valid@example.com",
+        passwordHash,
+        membership: null,
+      });
+
+      await expect(authService.login("valid@example.com", "correct-password")).rejects.toThrow(UnauthorizedException);
     });
   });
 
@@ -186,6 +200,97 @@ describe("AuthService", () => {
     it("rejects a garbage/malformed token", async () => {
       await expect(authService.resetPassword("not-a-real-token", "new-supersecret1")).rejects.toThrow(UnauthorizedException);
       expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("acceptInvite", () => {
+    function signInviteToken(sub: string, opts?: { expiresIn?: string; purpose?: string }) {
+      return jwt.sign({ sub, purpose: opts?.purpose ?? "workspace-invite" }, { expiresIn: opts?.expiresIn ?? "7d" });
+    }
+
+    it("creates a MEMBER account + membership for a valid pending invite, marks it accepted, and returns a token", async () => {
+      prisma.workspaceInvite.findUnique.mockResolvedValue({
+        id: "invite-1",
+        workspaceId: "workspace-1",
+        email: "invitee@example.com",
+        status: "PENDING",
+      });
+      prisma.user.findUnique.mockResolvedValue(null); // email not already registered
+      prisma.user.create.mockResolvedValue({ id: "user-2", email: "invitee@example.com" });
+      prisma.workspaceInvite.update.mockResolvedValue({});
+      const token = signInviteToken("invite-1");
+
+      const result = await authService.acceptInvite(token, "Invitee Name", "supersecret1");
+
+      expect(result.userId).toBe("user-2");
+      expect(result.workspaceId).toBe("workspace-1");
+      const payload = jwt.decode(result.accessToken) as Record<string, unknown>;
+      expect(payload.workspaceId).toBe("workspace-1");
+      expect(payload.email).toBe("invitee@example.com");
+
+      const createArgs = prisma.user.create.mock.calls[0][0];
+      expect(createArgs.data.email).toBe("invitee@example.com");
+      expect(createArgs.data.membership).toEqual({ create: { workspaceId: "workspace-1", role: "MEMBER" } });
+      expect(await bcrypt.compare("supersecret1", createArgs.data.passwordHash)).toBe(true);
+
+      expect(prisma.workspaceInvite.update).toHaveBeenCalledWith({
+        where: { id: "invite-1" },
+        data: { status: "ACCEPTED", acceptedAt: expect.any(Date) },
+      });
+    });
+
+    it("rejects an invite that's already been accepted (replay protection)", async () => {
+      prisma.workspaceInvite.findUnique.mockResolvedValue({
+        id: "invite-1",
+        workspaceId: "workspace-1",
+        email: "invitee@example.com",
+        status: "ACCEPTED",
+      });
+      const token = signInviteToken("invite-1");
+
+      await expect(authService.acceptInvite(token, "Invitee Name", "supersecret1")).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
+    it("rejects when the invite no longer exists", async () => {
+      prisma.workspaceInvite.findUnique.mockResolvedValue(null);
+      const token = signInviteToken("deleted-invite");
+
+      await expect(authService.acceptInvite(token, "Invitee Name", "supersecret1")).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
+    it("rejects a token that isn't a workspace-invite token, even if validly signed", async () => {
+      const normalAccessToken = jwt.sign({ sub: "user-1", workspaceId: "workspace-1", email: "valid@example.com" });
+
+      await expect(authService.acceptInvite(normalAccessToken, "Name", "supersecret1")).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
+    it("rejects an expired invite token", async () => {
+      const token = signInviteToken("invite-1", { expiresIn: "-1s" });
+
+      await expect(authService.acceptInvite(token, "Name", "supersecret1")).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
+    it("rejects a garbage/malformed token", async () => {
+      await expect(authService.acceptInvite("not-a-real-token", "Name", "supersecret1")).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
+    it("rejects when the invite's email already has an account (race-condition guard)", async () => {
+      prisma.workspaceInvite.findUnique.mockResolvedValue({
+        id: "invite-1",
+        workspaceId: "workspace-1",
+        email: "invitee@example.com",
+        status: "PENDING",
+      });
+      prisma.user.findUnique.mockResolvedValue({ id: "existing-user", email: "invitee@example.com" });
+      const token = signInviteToken("invite-1");
+
+      await expect(authService.acceptInvite(token, "Name", "supersecret1")).rejects.toThrow(BadRequestException);
+      expect(prisma.user.create).not.toHaveBeenCalled();
     });
   });
 });

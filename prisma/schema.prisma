@@ -20,7 +20,7 @@ model User {
   createdAt                 DateTime @default(now())
   updatedAt                 DateTime @updatedAt
 
-  workspace    Workspace? @relation("WorkspaceOwner")
+  membership WorkspaceMembership?
 
   @@map("users")
 }
@@ -28,11 +28,11 @@ model User {
 model Workspace {
   id        String   @id @default(uuid())
   name      String
-  ownerId   String   @unique
-  owner     User     @relation("WorkspaceOwner", fields: [ownerId], references: [id])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  memberships    WorkspaceMembership[]
+  invites        WorkspaceInvite[]
   schedule       ResearchSchedule?
   researchRuns   ResearchRun[]
   opportunities  Opportunity[]
@@ -40,6 +40,49 @@ model Workspace {
   workflowConfig WorkflowConfig?
 
   @@map("workspaces")
+}
+
+// ─── Workspace membership ───────────────────────────────────────────────────
+// Every User maps to exactly one Workspace via a single membership row (userId
+// is unique below), so a workspace can have many members but a user can't yet
+// belong to more than one workspace — see the membership PR's notes on why
+// this scope was chosen and what it would take to lift the constraint.
+enum WorkspaceRole {
+  OWNER
+  MEMBER
+}
+
+model WorkspaceMembership {
+  id          String        @id @default(uuid())
+  userId      String        @unique
+  user        User          @relation(fields: [userId], references: [id])
+  workspaceId String
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id])
+  role        WorkspaceRole @default(MEMBER)
+  createdAt   DateTime      @default(now())
+
+  @@index([workspaceId])
+  @@map("workspace_memberships")
+}
+
+enum WorkspaceInviteStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
+model WorkspaceInvite {
+  id              String                @id @default(uuid())
+  workspaceId     String
+  workspace       Workspace             @relation(fields: [workspaceId], references: [id])
+  email           String
+  status          WorkspaceInviteStatus @default(PENDING)
+  invitedByUserId String
+  createdAt       DateTime              @default(now())
+  acceptedAt      DateTime?
+
+  @@index([workspaceId])
+  @@map("workspace_invites")
 }
 
 // ─── Scheduling ─────────────────────────────────────────────────────────────
