@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { LlmClient } from "./clients/llm.client";
+import { LLM_STAGES } from "./clients/llm-stage";
 import { OpportunityAnalysis } from "./opportunity-analyst.agent";
 
 export interface OpportunityScoreResult {
@@ -46,6 +47,7 @@ export class ScoringAgent {
       system: SYSTEM_PROMPT,
       prompt: JSON.stringify(analysis),
       maxTokens: 512,
+      stage: LLM_STAGES.SCORING,
     });
 
     const totalScore = Object.values(dims).reduce((sum, v) => sum + v, 0);

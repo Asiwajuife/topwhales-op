@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { LlmClient } from "./clients/llm.client";
+import { LLM_STAGES } from "./clients/llm-stage";
 import { OpportunityAnalysis } from "./opportunity-analyst.agent";
 
 export type ResourceTypeName = "ARTICLE" | "DOCUMENTATION" | "COURSE" | "TUTORIAL" | "YOUTUBE";
@@ -76,6 +77,7 @@ export class RoadmapGeneratorAgent {
       system: SYSTEM_PROMPT,
       prompt: JSON.stringify(analysis),
       maxTokens: 4096,
+      stage: LLM_STAGES.ROADMAP,
     });
   }
 }

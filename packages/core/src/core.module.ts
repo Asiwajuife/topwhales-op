@@ -1,6 +1,8 @@
 import { Global, Module } from "@nestjs/common";
 import { PrismaService } from "./prisma/prisma.service";
 import { LlmClient } from "./agents/clients/llm.client";
+import { ClaudeProvider } from "./agents/clients/providers/claude.provider";
+import { OpenAiProvider } from "./agents/clients/providers/openai.provider";
 import { SignalCollectorAgent } from "./agents/signal-collector.agent";
 import { OpportunityAnalystAgent } from "./agents/opportunity-analyst.agent";
 import { ScoringAgent } from "./agents/scoring.agent";
@@ -13,6 +15,8 @@ import { ResearchOrchestratorService } from "./research/research-orchestrator.se
 @Module({
   providers: [
     PrismaService,
+    ClaudeProvider,
+    OpenAiProvider,
     LlmClient,
     SignalCollectorAgent,
     OpportunityAnalystAgent,
@@ -23,6 +27,8 @@ import { ResearchOrchestratorService } from "./research/research-orchestrator.se
   ],
   exports: [
     PrismaService,
+    ClaudeProvider,
+    OpenAiProvider,
     LlmClient,
     SignalCollectorAgent,
     OpportunityAnalystAgent,
