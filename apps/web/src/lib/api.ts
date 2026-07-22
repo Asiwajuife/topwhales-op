@@ -161,6 +161,33 @@ export interface ResearchRun {
   _count?: { signals: number };
 }
 
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/** Streams the plain-text response body as it arrives. Throws if the request itself fails
+ *  (e.g. 404/network) before any bytes are received. */
+async function* streamRequest(path: string, body: unknown): AsyncGenerator<string> {
+  const token = getToken();
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const res = await fetch(`${API_BASE}/api${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+  if (!res.ok || !res.body) {
+    const err = await res.json().catch(() => ({ message: res.statusText }));
+    throw new Error(err.message || "Request failed");
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    yield decoder.decode(value, { stream: true });
+  }
+}
+
 export const api = {
   auth: {
     register: (data: { name: string; email: string; password: string }) =>
@@ -186,6 +213,8 @@ export const api = {
         body: JSON.stringify({ ids }),
       }),
     deleteAll: () => request<{ message: string; count: number }>("/opportunities/all", { method: "DELETE" }),
+    chat: (id: string, question: string, history: ChatMessage[]) =>
+      streamRequest(`/opportunities/${id}/chat`, { question, history }),
   },
   companies: {
     analyze: (name: string) => request<{ message: string }>("/companies/analyze", { method: "POST", body: JSON.stringify({ name }) }),

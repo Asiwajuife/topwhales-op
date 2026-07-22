@@ -7,6 +7,7 @@ import { ArrowLeft, Bookmark, BookOpen, FileText, X } from "lucide-react";
 import { api, Opportunity } from "@/lib/api";
 import { ScorePill } from "@/components/score-pill";
 import { Card, Skeleton, FOCUS_RING } from "@/components/ui";
+import { OpportunityChat } from "@/components/opportunity-chat";
 
 const SCORE_LABELS: Record<string, string> = {
   demand: "Demand",
@@ -141,6 +142,8 @@ export default function OpportunityDetailPage() {
           </a>
         </Section>
       )}
+
+      <OpportunityChat opportunityId={opp.id} />
     </div>
   );
 }

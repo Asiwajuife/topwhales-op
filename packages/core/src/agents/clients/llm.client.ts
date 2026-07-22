@@ -7,6 +7,17 @@ export interface LlmJsonOptions {
   maxTokens?: number;
 }
 
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface LlmStreamOptions {
+  system: string;
+  messages: ChatMessage[];
+  maxTokens?: number;
+}
+
 @Injectable()
 export class LlmClient {
   private readonly logger = new Logger(LlmClient.name);
@@ -36,5 +47,21 @@ export class LlmClient {
     }
 
     return JSON.parse(jsonMatch[0]) as T;
+  }
+
+  /** Streams Claude's reply as plain-text deltas as they arrive, for a conversational (non-JSON) exchange. */
+  async *streamChat(opts: LlmStreamOptions): AsyncGenerator<string> {
+    const stream = this.client.messages.stream({
+      model: this.model,
+      max_tokens: opts.maxTokens ?? 1024,
+      system: opts.system,
+      messages: opts.messages,
+    });
+
+    for await (const event of stream) {
+      if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+        yield event.delta.text;
+      }
+    }
   }
 }
