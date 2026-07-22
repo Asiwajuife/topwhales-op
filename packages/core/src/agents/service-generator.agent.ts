@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { LlmClient } from "./clients/llm.client";
+import { LLM_STAGES } from "./clients/llm-stage";
 import { OpportunityAnalysis } from "./opportunity-analyst.agent";
 
 export interface ServicePackageResult {
@@ -35,6 +36,7 @@ export class ServiceGeneratorAgent {
       system: SYSTEM_PROMPT,
       prompt: JSON.stringify(analysis),
       maxTokens: 1024,
+      stage: LLM_STAGES.SERVICE_PACKAGE,
     });
   }
 }
