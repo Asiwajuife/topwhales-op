@@ -1,7 +1,8 @@
-import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcryptjs";
 import { PrismaService, MailClient } from "@topwhales-op/core";
+import { WORKSPACE_INVITE_PURPOSE, WorkspaceInvitePayload } from "@/workspace/workspace-invite.service";
 
 const PASSWORD_RESET_PURPOSE = "password-reset";
 const PASSWORD_RESET_EXPIRY = "1h";
@@ -24,10 +25,21 @@ export class AuthService {
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) throw new ConflictException("Email already registered");
 
+    // Without this check, someone with a pending invite could bypass it by registering directly,
+    // ending up as the OWNER of a brand-new unrelated workspace instead of joining the one they
+    // were actually invited to.
+    const pendingInvite = await this.prisma.workspaceInvite.findFirst({ where: { email, status: "PENDING" } });
+    if (pendingInvite) {
+      throw new ConflictException("You've been invited to join a workspace — please use the invite link in your email instead");
+    }
+
     const passwordHash = await bcrypt.hash(password, 10);
     const user = await this.prisma.user.create({ data: { email, passwordHash, name } });
     const workspace = await this.prisma.workspace.create({
-      data: { name: `${name}'s Workspace`, ownerId: user.id },
+      data: {
+        name: `${name}'s Workspace`,
+        memberships: { create: { userId: user.id, role: "OWNER" } },
+      },
     });
     await this.prisma.researchSchedule.create({
       data: { workspaceId: workspace.id, cadence: "WEEKLY", enabled: true },
@@ -39,12 +51,18 @@ export class AuthService {
   async login(email: string, password: string) {
     const user = await this.prisma.user.findUnique({
       where: { email },
-      include: { workspace: true },
+      include: { membership: true },
     });
     if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
       throw new UnauthorizedException("Invalid credentials");
     }
-    return this.buildToken(user.id, user.workspace!.id, email);
+    // A user whose membership was removed (e.g. taken off a workspace) has no
+    // workspace to resolve into — same generic error as a bad password, so this
+    // doesn't leak membership-removal status to whoever's attempting the login.
+    if (!user.membership) {
+      throw new UnauthorizedException("Invalid credentials");
+    }
+    return this.buildToken(user.id, user.membership.workspaceId, email);
   }
 
   /** Always resolves the same way whether or not the email is registered, to avoid leaking which emails have accounts. */
@@ -91,6 +109,47 @@ export class AuthService {
       where: { id: user.id },
       data: { passwordHash, passwordResetTokenVersion: { increment: 1 } },
     });
+  }
+
+  /** Verifies an invite token, creates the invitee's account + MEMBER membership, and marks the
+   *  invite ACCEPTED. Mirrors register() in shape (returns a signed access token) but joins an
+   *  existing workspace instead of creating a new one. */
+  async acceptInvite(token: string, name: string, password: string) {
+    let payload: WorkspaceInvitePayload;
+    try {
+      payload = this.jwt.verify(token);
+    } catch {
+      throw new UnauthorizedException("Invalid or expired invite link");
+    }
+    if (payload.purpose !== WORKSPACE_INVITE_PURPOSE) {
+      throw new UnauthorizedException("Invalid or expired invite link");
+    }
+
+    const invite = await this.prisma.workspaceInvite.findUnique({ where: { id: payload.sub } });
+    if (!invite || invite.status !== "PENDING") {
+      throw new UnauthorizedException("Invalid or expired invite link");
+    }
+
+    const existingUser = await this.prisma.user.findUnique({ where: { email: invite.email } });
+    if (existingUser) {
+      throw new BadRequestException("This email is already associated with an account");
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const user = await this.prisma.user.create({
+      data: {
+        email: invite.email,
+        name,
+        passwordHash,
+        membership: { create: { workspaceId: invite.workspaceId, role: "MEMBER" } },
+      },
+    });
+    await this.prisma.workspaceInvite.update({
+      where: { id: invite.id },
+      data: { status: "ACCEPTED", acceptedAt: new Date() },
+    });
+
+    return this.buildToken(user.id, invite.workspaceId, user.email);
   }
 
   private buildToken(userId: string, workspaceId: string, email: string) {
