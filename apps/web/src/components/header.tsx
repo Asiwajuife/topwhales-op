@@ -2,24 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { Bell, Mail, Search } from "lucide-react";
-import { getToken } from "@/lib/api";
-
-function decodeEmailFromToken(): string | null {
-  const token = getToken();
-  if (!token) return null;
-  try {
-    const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    return payload.email ?? null;
-  } catch {
-    return null;
-  }
-}
+import { decodeToken } from "@/lib/api";
 
 export function Header() {
   const [email, setEmail] = useState<string | null>(null);
 
   useEffect(() => {
-    setEmail(decodeEmailFromToken());
+    setEmail(decodeToken()?.email ?? null);
   }, []);
 
   const initial = email ? email[0].toUpperCase() : "?";

@@ -15,6 +15,26 @@ export function clearToken() {
   Cookies.remove(TOKEN_COOKIE);
 }
 
+interface DecodedToken {
+  sub?: string;
+  email?: string;
+  workspaceId?: string;
+}
+
+export function decodeToken(): DecodedToken | null {
+  const token = getToken();
+  if (!token) return null;
+  try {
+    return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+  } catch {
+    return null;
+  }
+}
+
+export function getCurrentUserId(): string | null {
+  return decodeToken()?.sub ?? null;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -150,6 +170,33 @@ export interface WeeklyReport {
   runs: ResearchRun[];
 }
 
+export interface CommunityAuthor {
+  id: string;
+  name: string;
+}
+
+export interface CommunityPost {
+  id: string;
+  body: string;
+  createdAt: string;
+  author: CommunityAuthor;
+  _count: { comments: number; likes: number };
+  likedByMe: boolean;
+}
+
+export interface CommunityComment {
+  id: string;
+  body: string;
+  createdAt: string;
+  author: CommunityAuthor;
+  _count: { likes: number };
+}
+
+export interface CursorPage<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
 export interface ResearchRun {
   id: string;
   trigger: string;
@@ -215,5 +262,20 @@ export const api = {
   },
   reports: {
     weekly: () => request<WeeklyReport>("/reports/weekly"),
+  },
+  community: {
+    listPosts: (cursor?: string) =>
+      request<CursorPage<CommunityPost>>(`/community/posts${cursor ? `?cursor=${cursor}` : ""}`),
+    createPost: (body: string) =>
+      request<CommunityPost>("/community/posts", { method: "POST", body: JSON.stringify({ body }) }),
+    deletePost: (id: string) => request<{ message: string }>(`/community/posts/${id}`, { method: "DELETE" }),
+    listComments: (postId: string) => request<CursorPage<CommunityComment>>(`/community/posts/${postId}/comments`),
+    createComment: (postId: string, body: string) =>
+      request<CommunityComment>(`/community/posts/${postId}/comments`, { method: "POST", body: JSON.stringify({ body }) }),
+    deleteComment: (id: string) => request<{ message: string }>(`/community/comments/${id}`, { method: "DELETE" }),
+    likePost: (id: string) => request<{ liked: boolean }>(`/community/posts/${id}/like`, { method: "POST" }),
+    unlikePost: (id: string) => request<{ liked: boolean }>(`/community/posts/${id}/like`, { method: "DELETE" }),
+    likeComment: (id: string) => request<{ liked: boolean }>(`/community/comments/${id}/like`, { method: "POST" }),
+    unlikeComment: (id: string) => request<{ liked: boolean }>(`/community/comments/${id}/like`, { method: "DELETE" }),
   },
 };
