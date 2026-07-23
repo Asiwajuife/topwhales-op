@@ -9,7 +9,8 @@ import { ThrottlerGuard } from "@nestjs/throttler";
  */
 @Injectable()
 export class UserThrottlerGuard extends ThrottlerGuard {
-  protected async getTracker(req: Record<string, any>): Promise<string> {
-    return req.user?.userId ?? req.ip;
+  protected async getTracker(req: Record<string, unknown>): Promise<string> {
+    const user = req.user as { userId?: string } | undefined;
+    return user?.userId ?? (req.ip as string);
   }
 }
