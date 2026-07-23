@@ -66,16 +66,18 @@ const STEPS = [
 
 export default function LandingPage() {
   const router = useRouter();
-  // Lazy-init reads the cookie synchronously on the client only, so server-rendered HTML
-  // (and logged-out visitors, the common case) always gets the real landing page — no blank
-  // flash while an effect resolves. Already-logged-in visitors redirect on mount instead.
-  const [isLoggedIn] = useState(() => typeof window !== "undefined" && !!getToken());
+  // Starts false on both server and client so the first render always matches (no hydration
+  // mismatch) — the token check only ever runs client-side, after mount, inside the effect.
+  const [redirecting, setRedirecting] = useState(false);
 
   useEffect(() => {
-    if (isLoggedIn) router.replace("/dashboard");
-  }, [isLoggedIn, router]);
+    if (getToken()) {
+      setRedirecting(true);
+      router.replace("/dashboard");
+    }
+  }, [router]);
 
-  if (isLoggedIn) return null;
+  if (redirecting) return null;
 
   return (
     <div className="min-h-screen bg-gray-50">
