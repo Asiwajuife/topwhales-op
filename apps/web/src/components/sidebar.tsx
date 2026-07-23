@@ -13,6 +13,7 @@ import {
   BarChart3,
   BookOpen,
   Sparkles,
+  MessageCircle,
 } from "lucide-react";
 import { clearToken } from "@/lib/api";
 import { FOCUS_RING } from "@/components/ui";
@@ -24,6 +25,7 @@ const menuLinks = [
   { href: "/dashboard/saved", label: "Interested / Watchlist", icon: Bookmark },
   { href: "/dashboard/analytics", label: "Analytics & Forecast", icon: BarChart3 },
   { href: "/dashboard/reports", label: "Weekly Reports", icon: BookOpen },
+  { href: "/dashboard/community", label: "Community", icon: MessageCircle },
 ];
 
 const comingSoonLinks = [{ label: "Client CRM", icon: Users }];

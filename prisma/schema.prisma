@@ -19,6 +19,12 @@ model User {
 
   workspace    Workspace? @relation("WorkspaceOwner")
 
+  communityPosts         CommunityPost[]
+  communityComments      CommunityComment[]
+  communityPostLikes     CommunityPostLike[]
+  communityCommentLikes  CommunityCommentLike[]
+  communityChatMessages  CommunityChatMessage[]
+
   @@map("users")
 }
 
@@ -287,4 +293,73 @@ model Company {
 
   @@index([workspaceId])
   @@map("companies")
+}
+
+// ─── Community (cross-tenant public space — intentionally NOT workspace-scoped) ────
+model CommunityPost {
+  id        String    @id @default(uuid())
+  authorId  String
+  author    User      @relation(fields: [authorId], references: [id])
+  body      String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  comments  CommunityComment[]
+  likes     CommunityPostLike[]
+
+  @@index([createdAt, id])
+  @@map("community_posts")
+}
+
+model CommunityComment {
+  id        String        @id @default(uuid())
+  postId    String
+  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User          @relation(fields: [authorId], references: [id])
+  body      String
+  createdAt DateTime      @default(now())
+  deletedAt DateTime?
+
+  likes     CommunityCommentLike[]
+
+  @@index([postId, createdAt])
+  @@map("community_comments")
+}
+
+model CommunityPostLike {
+  id        String        @id @default(uuid())
+  postId    String
+  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id])
+  createdAt DateTime      @default(now())
+
+  @@unique([postId, userId])
+  @@map("community_post_likes")
+}
+
+model CommunityCommentLike {
+  id        String           @id @default(uuid())
+  commentId String
+  comment   CommunityComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User             @relation(fields: [userId], references: [id])
+  createdAt DateTime         @default(now())
+
+  @@unique([commentId, userId])
+  @@map("community_comment_likes")
+}
+
+// Table only — chat endpoints/broadcast wiring land in the follow-up PR (feature/community-chat).
+model CommunityChatMessage {
+  id        String   @id @default(uuid())
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt, id])
+  @@map("community_chat_messages")
 }
