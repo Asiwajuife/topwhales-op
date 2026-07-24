@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, WorkflowConfig, WorkspaceMember, WorkspaceInvite } from "@/lib/api";
+import { api, WorkflowConfig, WorkspaceMember, WorkspaceInvite, BillingInfo } from "@/lib/api";
 import { Card, FOCUS_RING } from "@/components/ui";
 
 const CADENCES = ["DAILY", "WEEKLY", "MONTHLY"] as const;
@@ -27,6 +27,9 @@ export default function SettingsPage() {
   const [removingUserId, setRemovingUserId] = useState<string | null>(null);
   const isOwner = members.find((m) => m.isYou)?.role === "OWNER";
 
+  const [billing, setBilling] = useState<BillingInfo | null>(null);
+  const [billingActionLoading, setBillingActionLoading] = useState(false);
+
   function loadTeam() {
     api.workspace.listMembers().then(setMembers).catch((e) => setError(e.message));
   }
@@ -42,6 +45,7 @@ export default function SettingsPage() {
       })
       .catch((e) => setError(e.message));
     api.settings.getWorkflow().then(setWorkflow).catch((e) => setError(e.message));
+    api.billing.get().then(setBilling).catch((e) => setError(e.message));
     loadTeam();
   }, []);
 
@@ -105,6 +109,30 @@ export default function SettingsPage() {
       setError((e as Error).message);
     } finally {
       setRemovingUserId(null);
+    }
+  }
+
+  async function goToCheckout() {
+    setBillingActionLoading(true);
+    setError(null);
+    try {
+      const { url } = await api.billing.checkout();
+      window.location.href = url;
+    } catch (e) {
+      setError((e as Error).message);
+      setBillingActionLoading(false);
+    }
+  }
+
+  async function goToBillingPortal() {
+    setBillingActionLoading(true);
+    setError(null);
+    try {
+      const { url } = await api.billing.portal();
+      window.location.href = url;
+    } catch (e) {
+      setError((e as Error).message);
+      setBillingActionLoading(false);
     }
   }
 
@@ -280,6 +308,81 @@ export default function SettingsPage() {
           </>
         )}
       </Card>
+
+      <Card className="p-6 mt-6">
+        <h2 className="text-sm font-medium text-gray-800 mb-1">Billing</h2>
+        <p className="text-xs text-gray-500 mb-4">Manage this workspace's plan.</p>
+
+        {billing && (
+          <>
+            <div className="flex items-center gap-2 mb-4">
+              <span
+                className={`text-xs px-2.5 py-1 rounded-full border ${
+                  billing.tier === "PRO" ? "bg-brand-600/15 border-brand-600/40 text-brand-700" : "border-gray-200 text-gray-600"
+                }`}
+              >
+                {billing.tier === "PRO" ? "Pro" : "Free"}
+              </span>
+              {billing.status === "PAST_DUE" && (
+                <span className="text-xs px-2.5 py-1 rounded-full border border-amber-300 bg-amber-50 text-amber-700">
+                  Payment past due
+                </span>
+              )}
+            </div>
+
+            <div className="grid gap-3 mb-4 sm:grid-cols-2">
+              <UsageBar label="Seats" used={billing.seatsUsed} limit={billing.seatLimit} />
+              <UsageBar label="Research runs this month" used={billing.runsThisMonth} limit={billing.runLimit} />
+            </div>
+
+            {isOwner && billing.checkoutEnabled && (
+              <>
+                {billing.tier === "FREE" ? (
+                  <button
+                    onClick={goToCheckout}
+                    disabled={billingActionLoading}
+                    className={`text-xs px-3 py-1.5 rounded-full border border-brand-600/40 bg-brand-600/15 text-brand-700 hover:bg-brand-600/25 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                  >
+                    Upgrade to Pro
+                  </button>
+                ) : (
+                  <button
+                    onClick={goToBillingPortal}
+                    disabled={billingActionLoading}
+                    className={`text-xs px-3 py-1.5 rounded-full border border-gray-200 text-gray-600 hover:text-gray-900 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                  >
+                    Manage billing
+                  </button>
+                )}
+              </>
+            )}
+
+            {isOwner && !billing.checkoutEnabled && billing.tier === "FREE" && (
+              <p className="text-xs text-gray-400">Billing isn't configured on this deployment yet.</p>
+            )}
+          </>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function UsageBar({ label, used, limit }: { label: string; used: number; limit: number | null }) {
+  const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+  return (
+    <div>
+      <div className="flex items-center justify-between text-xs text-gray-600 mb-1">
+        <span>{label}</span>
+        <span>{limit === null ? `${used} / unlimited` : `${used} / ${limit}`}</span>
+      </div>
+      {limit !== null && (
+        <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden">
+          <div
+            className={`h-full rounded-full ${pct >= 100 ? "bg-red-500" : "bg-brand-600"}`}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      )}
     </div>
   );
 }

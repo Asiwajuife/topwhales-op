@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcryptjs";
-import { PrismaService, MailClient } from "@topwhales-op/core";
+import { PrismaService, MailClient, SubscriptionService, assertSeatAvailable } from "@topwhales-op/core";
 import { WORKSPACE_INVITE_PURPOSE, WorkspaceInvitePayload } from "@/workspace/workspace-invite.service";
 
 const PASSWORD_RESET_PURPOSE = "password-reset";
@@ -19,6 +19,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly mail: MailClient,
+    private readonly subscriptions: SubscriptionService,
   ) {}
 
   async register(email: string, password: string, name: string) {
@@ -134,6 +135,10 @@ export class AuthService {
     if (existingUser) {
       throw new BadRequestException("This email is already associated with an account");
     }
+
+    // Defensive: multiple invites can be pending at once, so re-check the seat cap at accept
+    // time too, not just when each invite was created.
+    await assertSeatAvailable(this.prisma, this.subscriptions, invite.workspaceId);
 
     const passwordHash = await bcrypt.hash(password, 10);
     const user = await this.prisma.user.create({

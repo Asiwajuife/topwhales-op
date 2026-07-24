@@ -1,5 +1,6 @@
 import { Body, Controller, ForbiddenException, Get, Post, UseGuards } from "@nestjs/common";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
+import { PrismaService, SubscriptionService, assertSeatAvailable } from "@topwhales-op/core";
 import { WorkspaceInviteService } from "./workspace-invite.service";
 import { CreateInviteDto } from "./dto/workspace.dto";
 import { JwtAuthGuard } from "@/auth/guards/jwt-auth.guard";
@@ -11,7 +12,11 @@ const INVITE_THROTTLE = { default: { limit: 10, ttl: 10 * 60_000 } }; // 10 / 10
 @UseGuards(JwtAuthGuard, ThrottlerGuard)
 @Controller("workspace/invites")
 export class WorkspaceInvitesController {
-  constructor(private readonly invites: WorkspaceInviteService) {}
+  constructor(
+    private readonly invites: WorkspaceInviteService,
+    private readonly prisma: PrismaService,
+    private readonly subscriptions: SubscriptionService,
+  ) {}
 
   @Get()
   async list(@CurrentUser() user: AuthUser) {
@@ -27,6 +32,7 @@ export class WorkspaceInvitesController {
     if (user.role !== "OWNER") {
       throw new ForbiddenException("Only the workspace owner can invite teammates");
     }
+    await assertSeatAvailable(this.prisma, this.subscriptions, user.workspaceId);
     const invite = await this.invites.createInvite(user.workspaceId, dto.email, user.userId);
     return { message: `Invite sent to ${dto.email}`, inviteId: invite.id };
   }

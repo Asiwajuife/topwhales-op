@@ -177,6 +177,17 @@ export interface WorkspaceInvite {
   createdAt: string;
 }
 
+export interface BillingInfo {
+  tier: "FREE" | "PRO";
+  status: "ACTIVE" | "PAST_DUE" | "CANCELED";
+  currentPeriodEnd: string | null;
+  seatsUsed: number;
+  seatLimit: number | null;
+  runsThisMonth: number;
+  runLimit: number | null;
+  checkoutEnabled: boolean;
+}
+
 export const api = {
   auth: {
     register: (data: { name: string; email: string; password: string }) =>
@@ -244,5 +255,10 @@ export const api = {
   },
   reports: {
     weekly: () => request<WeeklyReport>("/reports/weekly"),
+  },
+  billing: {
+    get: () => request<BillingInfo>("/settings/billing"),
+    checkout: () => request<{ url: string }>("/settings/billing/checkout", { method: "POST" }),
+    portal: () => request<{ url: string }>("/settings/billing/portal", { method: "POST" }),
   },
 };

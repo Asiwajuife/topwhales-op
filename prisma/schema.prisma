@@ -38,8 +38,36 @@ model Workspace {
   opportunities  Opportunity[]
   companies      Company[]
   workflowConfig WorkflowConfig?
+  subscription   WorkspaceSubscription?
 
   @@map("workspaces")
+}
+
+// ─── Billing ────────────────────────────────────────────────────────────────
+enum SubscriptionTier {
+  FREE
+  PRO
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+model WorkspaceSubscription {
+  id                   String             @id @default(uuid())
+  workspaceId          String             @unique
+  workspace            Workspace          @relation(fields: [workspaceId], references: [id])
+  tier                 SubscriptionTier   @default(FREE)
+  status               SubscriptionStatus @default(ACTIVE)
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  currentPeriodEnd     DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@map("workspace_subscriptions")
 }
 
 // ─── Workspace membership ───────────────────────────────────────────────────
