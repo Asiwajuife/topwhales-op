@@ -1,7 +1,23 @@
 import { ForbiddenException } from "@nestjs/common";
+import { WorkspaceSubscription } from "@prisma/client";
 import { PrismaService, SubscriptionService } from "@topwhales-op/core";
 import { AuthUser } from "@/auth/decorators/current-user.decorator";
 import { BillingController } from "./billing.controller";
+
+function makeSubscription(overrides: Partial<WorkspaceSubscription>): WorkspaceSubscription {
+  return {
+    id: "sub-row-1",
+    workspaceId: "ws-1",
+    tier: "FREE",
+    status: "ACTIVE",
+    stripeCustomerId: null,
+    stripeSubscriptionId: null,
+    currentPeriodEnd: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    ...overrides,
+  };
+}
 
 const owner: AuthUser = { userId: "user-owner", workspaceId: "ws-1", email: "owner@example.com", role: "OWNER" as const };
 const member: AuthUser = { userId: "user-member", workspaceId: "ws-1", email: "member@example.com", role: "MEMBER" as const };
@@ -24,7 +40,7 @@ describe("BillingController", () => {
 
   describe("get", () => {
     it("reports Free-tier limits when not on Pro", async () => {
-      subscriptions.getStatus.mockResolvedValue({ tier: "FREE", status: "ACTIVE", currentPeriodEnd: null } as any);
+      subscriptions.getStatus.mockResolvedValue(makeSubscription({ tier: "FREE", status: "ACTIVE" }));
       prisma.workspaceMembership.count.mockResolvedValue(1);
       prisma.researchRun.count.mockResolvedValue(3);
 
@@ -34,7 +50,7 @@ describe("BillingController", () => {
     });
 
     it("reports unlimited (null) limits when on an active Pro subscription", async () => {
-      subscriptions.getStatus.mockResolvedValue({ tier: "PRO", status: "ACTIVE", currentPeriodEnd: null } as any);
+      subscriptions.getStatus.mockResolvedValue(makeSubscription({ tier: "PRO", status: "ACTIVE" }));
       prisma.workspaceMembership.count.mockResolvedValue(5);
       prisma.researchRun.count.mockResolvedValue(200);
 
@@ -45,7 +61,7 @@ describe("BillingController", () => {
     });
 
     it("still reports Free-tier limits when Pro but past due", async () => {
-      subscriptions.getStatus.mockResolvedValue({ tier: "PRO", status: "PAST_DUE", currentPeriodEnd: null } as any);
+      subscriptions.getStatus.mockResolvedValue(makeSubscription({ tier: "PRO", status: "PAST_DUE" }));
       prisma.workspaceMembership.count.mockResolvedValue(1);
       prisma.researchRun.count.mockResolvedValue(1);
 
