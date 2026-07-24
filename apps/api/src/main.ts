@@ -9,7 +9,9 @@ import helmet from "helmet";
 import { AppModule } from "@/app.module";
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // rawBody: true keeps the raw request buffer alongside the parsed body, needed to verify
+  // the Stripe billing webhook signature in BillingWebhookController.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   app.use(helmet());
   app.enableCors({ origin: process.env.WEB_ORIGIN ?? "http://localhost:3000", credentials: true });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));

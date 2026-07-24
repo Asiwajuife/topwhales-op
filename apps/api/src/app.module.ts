@@ -11,6 +11,7 @@ import { RoadmapModule } from "@/roadmap/roadmap.module";
 import { AnalyticsModule } from "@/analytics/analytics.module";
 import { ReportsModule } from "@/reports/reports.module";
 import { WorkspaceModule } from "@/workspace/workspace.module";
+import { BillingModule } from "@/billing/billing.module";
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { WorkspaceModule } from "@/workspace/workspace.module";
     AnalyticsModule,
     ReportsModule,
     WorkspaceModule,
+    BillingModule,
   ],
 })
 export class AppModule {}

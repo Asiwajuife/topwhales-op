@@ -6,7 +6,8 @@ import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { Queue, Worker } from "bullmq";
 import IORedis from "ioredis";
-import { CoreModule, PrismaService, ResearchOrchestratorService } from "@topwhales-op/core";
+import { ForbiddenException } from "@nestjs/common";
+import { CoreModule, PrismaService, ResearchOrchestratorService, SubscriptionService, assertCanRunResearch } from "@topwhales-op/core";
 import { RunTrigger, ScheduleCadence } from "@prisma/client";
 
 const CRON_BY_CADENCE: Record<ScheduleCadence, string> = {
@@ -50,6 +51,7 @@ async function main() {
   const appContext = await NestFactory.createApplicationContext(CoreModule, { logger: ["log", "warn", "error"] });
   const prisma = appContext.get(PrismaService);
   const orchestrator = appContext.get(ResearchOrchestratorService);
+  const subscriptions = appContext.get(SubscriptionService);
 
   const connection = buildConnection();
   const queue = new Queue<ResearchJobData>("research-queue", { connection });
@@ -57,6 +59,16 @@ async function main() {
   const worker = new Worker<ResearchJobData>(
     "research-queue",
     async (job) => {
+      try {
+        await assertCanRunResearch(prisma, subscriptions, job.data.workspaceId);
+      } catch (err) {
+        if (err instanceof ForbiddenException) {
+          // A cap hit isn't a transient failure — skip the job rather than letting BullMQ retry it.
+          console.log(`Skipping research job ${job.id} — workspace ${job.data.workspaceId} is over its Free-plan run limit`);
+          return;
+        }
+        throw err;
+      }
       console.log(`Running research job ${job.id} — workspace ${job.data.workspaceId} (${job.data.trigger})`);
       await orchestrator.runResearch(job.data.workspaceId, job.data.trigger, job.data.targetCompany);
     },

@@ -1,7 +1,7 @@
 import { Controller, Delete, Get, Inject, NotFoundException, Param, Post, UseGuards } from "@nestjs/common";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { Queue } from "bullmq";
-import { PrismaService } from "@topwhales-op/core";
+import { PrismaService, SubscriptionService, assertCanRunResearch } from "@topwhales-op/core";
 import { JwtAuthGuard } from "@/auth/guards/jwt-auth.guard";
 import { CurrentUser, AuthUser } from "@/auth/decorators/current-user.decorator";
 import { RESEARCH_QUEUE } from "@/queue/research-queue.module";
@@ -15,6 +15,7 @@ const RUN_NOW_THROTTLE = { default: { limit: 3, ttl: 5 * 60_000 } }; // 3 / 5 mi
 export class ResearchController {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly subscriptions: SubscriptionService,
     @Inject(RESEARCH_QUEUE) private readonly queue: Queue,
   ) {}
 
@@ -22,6 +23,7 @@ export class ResearchController {
   @Throttle(RUN_NOW_THROTTLE)
   @Post("run")
   async runNow(@CurrentUser() user: AuthUser) {
+    await assertCanRunResearch(this.prisma, this.subscriptions, user.workspaceId);
     await this.queue.add("run-research", { workspaceId: user.workspaceId, trigger: "MANUAL" });
     return { message: "Research run queued" };
   }

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcryptjs";
-import { PrismaService, MailClient } from "@topwhales-op/core";
+import { PrismaService, MailClient, SubscriptionService } from "@topwhales-op/core";
 import { AuthService } from "./auth.service";
 
 describe("AuthService", () => {
@@ -9,10 +9,12 @@ describe("AuthService", () => {
     user: { findUnique: jest.Mock; create: jest.Mock; update: jest.Mock };
     workspace: { create: jest.Mock };
     workspaceInvite: { findUnique: jest.Mock; findFirst: jest.Mock; update: jest.Mock };
+    workspaceMembership: { count: jest.Mock };
     researchSchedule: { create: jest.Mock };
   };
   let jwt: JwtService;
   let mail: jest.Mocked<Pick<MailClient, "send">>;
+  let subscriptions: jest.Mocked<Pick<SubscriptionService, "isPro">>;
   let authService: AuthService;
 
   beforeEach(() => {
@@ -20,11 +22,18 @@ describe("AuthService", () => {
       user: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
       workspace: { create: jest.fn() },
       workspaceInvite: { findUnique: jest.fn(), findFirst: jest.fn().mockResolvedValue(null), update: jest.fn() },
+      workspaceMembership: { count: jest.fn().mockResolvedValue(0) },
       researchSchedule: { create: jest.fn() },
     };
     jwt = new JwtService({ secret: "test-secret" });
     mail = { send: jest.fn().mockResolvedValue(undefined) };
-    authService = new AuthService(prisma as unknown as PrismaService, jwt, mail as unknown as MailClient);
+    subscriptions = { isPro: jest.fn().mockResolvedValue(false) };
+    authService = new AuthService(
+      prisma as unknown as PrismaService,
+      jwt,
+      mail as unknown as MailClient,
+      subscriptions as unknown as SubscriptionService,
+    );
   });
 
   describe("register", () => {

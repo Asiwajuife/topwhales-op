@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Inject, Param, Post, UseGuards } from "@nestjs/common";
 import { Queue } from "bullmq";
-import { PrismaService } from "@topwhales-op/core";
+import { PrismaService, SubscriptionService, assertCanRunResearch } from "@topwhales-op/core";
 import { JwtAuthGuard } from "@/auth/guards/jwt-auth.guard";
 import { CurrentUser, AuthUser } from "@/auth/decorators/current-user.decorator";
 import { RESEARCH_QUEUE } from "@/queue/research-queue.module";
@@ -10,11 +10,13 @@ import { RESEARCH_QUEUE } from "@/queue/research-queue.module";
 export class CompaniesController {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly subscriptions: SubscriptionService,
     @Inject(RESEARCH_QUEUE) private readonly queue: Queue,
   ) {}
 
   @Post("analyze")
   async analyze(@Body("name") name: string, @CurrentUser() user: AuthUser) {
+    await assertCanRunResearch(this.prisma, this.subscriptions, user.workspaceId);
     await this.queue.add("run-research", {
       workspaceId: user.workspaceId,
       trigger: "COMPANY_ANALYSIS",
